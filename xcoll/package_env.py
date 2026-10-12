@@ -299,6 +299,9 @@ class BaseInterface:
             path = path.parents[num_parents-1]
         if not path.exists():
             raise FileNotFoundError(f"Could not find path {path}!")
+        if not path.is_dir():
+            # Recent versions of tree fail on files; the existence check already touched it
+            return
         try:
             cmd = run(['tree', path.as_posix()], stdout=PIPE, stderr=PIPE)
         except (FileNotFoundError, PermissionError):

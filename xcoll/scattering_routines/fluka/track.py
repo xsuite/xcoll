@@ -62,13 +62,47 @@ def _expand(arr, available_capacity, dtype=float):
     return np.concatenate((arr, np.zeros(available_capacity, dtype=dtype)))
 
 
+def _track_fortran(track_fluka, coll, data, npart, available_capacity, turn_in):
+    # Send to FLUKA through the compiled pyflukaf module; the arrays in data are updated in place
+    ret_code = track_fluka(turn=turn_in+1,     # Turn indexing start from 1 with FLUKA IO (start from 0 with xpart)
+                fluka_id=coll.fluka_id,
+                length=coll.length + coll.length_front + coll.length_back,
+                alive_part=npart,
+                max_part=npart + available_capacity,
+                x_part=data['x'],
+                xp_part=data['xp'], # FLUKA uses director cosine. This is exactly equal to px / (1+delta)
+                y_part=data['y'],
+                yp_part=data['yp'],
+                zeta_part=data['zeta'],
+                e_part=data['e'],   # FlukaIO pretends this is momentum, but the flukaserver source proves it is energy
+                m_part=data['m'],
+                q_part=data['q'],
+                A_part=data['A'],
+                Z_part=data['Z'],
+                pdg_id_part=data['pdg_id'],
+                part_id=data['pid'],
+                parent_id=data['ppid'],
+                part_weight=data['weight'],
+                spin_x_part=data['spin_x'],
+                spin_y_part=data['spin_y'],
+                spin_z_part=data['spin_z']
+    )
+    if ret_code < 0:
+        import xcoll as xc
+        raise RuntimeError(f'FLUKA tracking (running in {xc.fluka.engine.cwd}) '
+                           f'failed with error code: {ret_code}. Aborting tracking')
+    return npart
+
+
 def track_core(coll, part):
     import xcoll as xc
-    try:
-        from pyflukaf import track_fluka
-    except (ModuleNotFoundError, ImportError) as error:
-        xc.fluka.engine._warn_pyfluka(error)
-        return
+    engine = xc.fluka.engine
+    if engine.backend == 'fortran':
+        try:
+            from pyflukaf import track_fluka
+        except (ModuleNotFoundError, ImportError) as error:
+            engine._warn(error)
+            return
 
     send_to_fluka  = (part.state==HIT_ON_FLUKA) | (part.state==HIT_ON_FLUKA_SEC)
     npart          = send_to_fluka.sum()
@@ -92,16 +126,19 @@ def track_core(coll, part):
     Z          = np.array([0 if pdgid < 0 else zz for zz, pdgid in zip(Z, pdg_id)])
     precision  = p0c * 1.e-12  # To avoid numerical issues like negative energy. Ideally this should be 2.22e-15
 
-    # Decide how much extra capacity to send to FLUKA
-    min_capacity = xc.fluka.engine.minimum_free_length_fortran_array
-    relative_capacity = xc.fluka.engine.relative_length_fortran_array
-    if relative_capacity is None:
-        if xc.fluka.engine.particle_ref.pdg_id[0] == 2212:
-            relative_capacity = 2
-        else:
-            relative_capacity = 5
-    available_capacity = int(np.ceil((relative_capacity - 1)*npart))
-    available_capacity = max(available_capacity, min_capacity)
+    # Decide how much extra capacity to send to FLUKA (only the Fortran arrays have a fixed size)
+    if engine.backend == 'python':
+        available_capacity = 0
+    else:
+        min_capacity = engine.minimum_free_length_fortran_array
+        relative_capacity = engine.relative_length_fortran_array
+        if relative_capacity is None:
+            if engine.particle_ref.pdg_id[0] == 2212:
+                relative_capacity = 2
+            else:
+                relative_capacity = 5
+        available_capacity = int(np.ceil((relative_capacity - 1)*npart))
+        available_capacity = max(available_capacity, min_capacity)
 
     # Prepare arrays for FORTRAN
     data = {}
@@ -141,32 +178,18 @@ def track_core(coll, part):
     start    = part.start_tracking_at_element  # TODO: is this needed?
 
     # send to fluka
-    ret_code = track_fluka(turn=turn_in+1,     # Turn indexing start from 1 with FLUKA IO (start from 0 with xpart)
-                fluka_id=coll.fluka_id,
-                length=coll.length + coll.length_front + coll.length_back,
-                alive_part=npart,
-                max_part=npart + available_capacity,
-                x_part=data['x'],
-                xp_part=data['xp'], # FLUKA uses director cosine. This is exactly equal to px / (1+delta)
-                y_part=data['y'],
-                yp_part=data['yp'],
-                zeta_part=data['zeta'],
-                e_part=data['e'],   # FlukaIO pretends this is momentum, but the flukaserver source proves it is energy
-                m_part=data['m'],
-                q_part=data['q'],
-                A_part=data['A'],
-                Z_part=data['Z'],
-                pdg_id_part=data['pdg_id'],
-                part_id=data['pid'],
-                parent_id=data['ppid'],
-                part_weight=data['weight'],
-                spin_x_part=data['spin_x'],
-                spin_y_part=data['spin_y'],
-                spin_z_part=data['spin_z']
-    )
-    if ret_code < 0:
-        raise RuntimeError(f'FLUKA tracking (running in {xc.fluka.engine.cwd}) '
-                           f'failed with error code: {ret_code}. Aborting tracking')
+    if engine.backend == 'python':
+        from .flukaio import to_flukaio, from_flukaio
+        beta0_ref = engine._flukaio_beta0
+        engine._flukaio.send_batch(turn=turn_in+1,  # Turn indexing start from 1 with FLUKA IO (start from 0 with xpart)
+                                   ipt=coll.fluka_id,
+                                   particles=to_flukaio(data, int(npart), beta0_ref))
+        data = from_flukaio(engine._flukaio.receive_batch(),
+                            length=coll.length + coll.length_front + coll.length_back,
+                            beta0=beta0_ref)
+        npart = len(data['x'])
+    else:
+        npart = _track_fortran(track_fluka, coll, data, npart, available_capacity, turn_in)
 
     # Careful with all the masking!
     # Double-mask assignment does not work, e.g. part.state[mask1][mask2] = 1 will do nothing...

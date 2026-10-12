@@ -36,6 +36,9 @@ class FlukaInterface(BaseInterface):
 
     @property
     def compiled(self):
+        import xcoll as xc
+        if xc.fluka.engine.backend == 'python':
+            return True  # The pure-Python FlukaIO client needs no compilation
         try:
             from pyflukaf import track_fluka
             return True

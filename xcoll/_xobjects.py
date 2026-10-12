@@ -10,7 +10,8 @@ import xcoll as xc
 def get_build_info():
     libraries = set()
     library_dirs = set()
-    if xc.fluka.interface.ready:
+    if xc.fluka.interface.initialised \
+    and (xc.fluka.interface.lib_dir / 'libflukaio.a').exists():
         libraries.add("flukaio")
         library_dirs.add(xc.fluka.interface.lib_dir)
     return {

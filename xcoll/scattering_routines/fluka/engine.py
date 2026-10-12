@@ -54,6 +54,9 @@ class FlukaEngine(BaseEngine):
         self._network_nfo = None
         self._server_process = None
         self._flukaio_connected = False
+        self._flukaio = None
+        self._flukaio_beta0 = None
+        self._backend = 'python'
         self._rfluka_warning_given = False
         kwargs.setdefault('_timeout_sec', 36000)
         kwargs.setdefault('_network_port', -1)
@@ -95,6 +98,21 @@ class FlukaEngine(BaseEngine):
             raise ValueError("`relative_length_fortran_array` has to be a "
                              "positive integer larger than 1!")
         self._relative_length_fortran_array = int(val)
+
+    @property
+    def backend(self):
+        """How Xcoll talks to the FLUKA server: 'python' (pure-Python FlukaIO
+        client, default) or 'fortran' (the compiled pyflukaf module)."""
+        return self._backend
+
+    @backend.setter
+    def backend(self, val):
+        if val not in ('python', 'fortran'):
+            raise ValueError("`backend` has to be 'python' or 'fortran'!")
+        if self._flukaio_connected and val != self._backend:
+            raise RuntimeError("Cannot change the backend while connected to FLUKA. "
+                             + "Stop the engine first.")
+        self._backend = val
 
     @property
     def network_port(self):
@@ -150,16 +168,24 @@ class FlukaEngine(BaseEngine):
             p0c = self.particle_ref.p0c[0] / 1.e6
             m0 = self.particle_ref.mass0 / 1.e6
             q0 = abs(self.particle_ref.q0)
-            try:
-                from pyflukaf import pyfluka_init_max_uid, pyfluka_set_synch_part
-            except (ModuleNotFoundError, ImportError) as error:
-                self.stop()
-                self._warn(error)
             self._print(f"Setting max_particle_id to {max_particle_id}, "
                       + f"and reference particle to {name} with mass {m0} MeV "
                       + f"and momentum {p0c} MeV.")
-            pyfluka_init_max_uid(max_particle_id)
-            pyfluka_set_synch_part(E0, p0c, m0, A0, Z0, q0)
+            if self.backend == 'python':
+                # Same units and operation order as fluka_set_synch_part in mod_fluka.f90
+                p0c_GeV = p0c * 1.e-3
+                E0_GeV = E0 * 1.e-3
+                self._flukaio_beta0 = p0c_GeV / E0_GeV
+                self._flukaio.send_npart(max_particle_id)
+                self._flukaio.send_brho(p0c_GeV / q0)
+            else:
+                try:
+                    from pyflukaf import pyfluka_init_max_uid, pyfluka_set_synch_part
+                except (ModuleNotFoundError, ImportError) as error:
+                    self.stop()
+                    self._warn(error)
+                pyfluka_init_max_uid(max_particle_id)
+                pyfluka_set_synch_part(E0, p0c, m0, A0, Z0, q0)
             self._max_particle_id = max_particle_id - 1 # FLUKA starts counting from 1, Python from 0
             self._tracking_initialised = True
 
@@ -207,14 +233,15 @@ class FlukaEngine(BaseEngine):
         from .fluka_input import verify_insertion_file
         verify_insertion_file(self.input_file[1], self._element_dict)
         self._create_touches(touches)
-        self._init_fortran(fortran_debug_level)
+        if self.backend == 'fortran':
+            self._init_fortran(fortran_debug_level)
         self._declare_network()
         self._start_server()
 
 
     def _stop_engine(self, **kwargs):
         self._rfluka_warning_given = False
-        self._stop_fortran()
+        self._disconnect()
         # If the Popen process is still running, terminate it
         if self._server_process is not None:
             while self._server_process.poll() is None:
@@ -230,6 +257,7 @@ class FlukaEngine(BaseEngine):
         self._log = None
         self._network_port = -1
         self._max_particle_id = -1
+        self._flukaio_beta0 = None
         return kwargs
 
 
@@ -481,25 +509,50 @@ class FlukaEngine(BaseEngine):
                     raise RuntimeError("The flukaserver died. Please check the FLUKA output.")
         self._print(f"Started fluka server on network port {self.network_port}. "
                   + f"Connecting (timeout: {self.timeout_sec})...   ", end='')
-        try:
-            from pyflukaf import pyfluka_connect
-            pyfluka_connect(self.timeout_sec)
+        if self.backend == 'python':
+            from .flukaio import FlukaIOConnection, FlukaIOError
+            with self._network_nfo.open('r') as fid:
+                host = fid.readline().strip()
+            try:
+                self._flukaio = FlukaIOConnection(host, self.network_port,
+                                    timeout=self.timeout_sec,
+                                    is_alive=self._server_process_alive)
+            except FlukaIOError:
+                # The server is still waiting for a client: do not let stop() wait for it
+                self._server_process.terminate()
+                self.stop()
+                raise
             self._flukaio_connected = True
-        except (ModuleNotFoundError, ImportError) as error:
-            self.stop()
-            self._warn(error)
+        else:
+            try:
+                from pyflukaf import pyfluka_connect
+                pyfluka_connect(self.timeout_sec)
+                self._flukaio_connected = True
+            except (ModuleNotFoundError, ImportError) as error:
+                self.stop()
+                self._warn(error)
         self._print(f"Done.")
 
 
-    def _stop_fortran(self):
+    def _server_process_alive(self):
+        return self._server_process is not None and self._server_process.poll() is None
+
+
+    def _disconnect(self):
         if self._flukaio_connected:
             self._flukaio_connected = False
             self._print(f"Closing fluka server connection...   ", end='')
-            try:
-                from pyflukaf import pyfluka_close
-                pyfluka_close()  # TODO: is this what causes segfaults on crash?
-            except (ModuleNotFoundError, ImportError) as error:
-                pass
+            if self._flukaio is not None:
+                if not self._flukaio.close() and self._server_process is not None:
+                    # No clean end of computation: the server would hang waiting for us
+                    self._server_process.terminate()
+                self._flukaio = None
+            else:
+                try:
+                    from pyflukaf import pyfluka_close
+                    pyfluka_close()  # TODO: is this what causes segfaults on crash?
+                except (ModuleNotFoundError, ImportError) as error:
+                    pass
             self._print(f"Done.")
 
 
