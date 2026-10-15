@@ -13,6 +13,7 @@ from ...constants import (LOST_ON_MATERIAL, LOST_ON_MATERIAL_SEC,
                           VIRTUAL_ENERGY_SEC, HIT_ON_FLUKA,
                           HIT_ON_FLUKA_SEC, SECONDARY_PARTICLE,
                           LOST_WITHOUT_SPEC)
+from .engine import FLUKA_MAX_PARTICLE_ID
 
 
 def track_pre(coll, particles):
@@ -94,6 +95,17 @@ def _track_fortran(track_fluka, coll, data, npart, available_capacity, turn_in):
     return npart
 
 
+def check_fluka_particle_ids(particle_id, name):
+    """Stop before sending particles with a FLUKA id above MPPBUN to FLUKA, which would abort
+    (the connection is then closed without a message on the Xcoll side)."""
+    max_sent = int(np.max(particle_id)) + 1   # FLUKA ids start from 1
+    if max_sent > FLUKA_MAX_PARTICLE_ID:
+        raise RuntimeError(f"A particle with FLUKA id {max_sent:,} would be sent to {name}, above "
+                         + f"the FLUKA limit of {FLUKA_MAX_PARTICLE_ID:,} (MPPBUN in mgdraw.f): FLUKA "
+                         + "would abort. Secondaries are numbered above the primaries; track fewer "
+                         + "particles per job.")
+
+
 def track_core(coll, part):
     import xcoll as xc
     engine = xc.fluka.engine
@@ -110,6 +122,7 @@ def track_core(coll, part):
     assert npart  <= part._num_active_particles
     if npart == 0:
         return
+    check_fluka_particle_ids(part.particle_id[send_to_fluka], coll.name)
 
     # Get particle data
     m0         = part.mass0

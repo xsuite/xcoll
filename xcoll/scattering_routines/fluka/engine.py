@@ -23,6 +23,12 @@ fluka_log    = "fluka.log"
 server_log   = "rfluka.log"
 pyfluka_log  = "pyfluka.log"
 
+# FLUKA aborts ("increase MPPBUN") when a particle with a FLUKA id above this enters a jaw:
+# PARAMETER (MPPBUN = 100000) in fluka_coupling/fluka/mgdraw.f (arrays per particle id, used for all
+# collimators, with or without touches). Xcoll sends the particle id + 1, and FLUKA secondaries get ids
+# above the primaries, so the primaries should leave room for them.
+FLUKA_MAX_PARTICLE_ID = 100_000
+
 
 class FlukaEngine(BaseEngine):
     _xofields = {**BaseEngine._xofields,
@@ -161,6 +167,10 @@ class FlukaEngine(BaseEngine):
 
     def init_tracking(self, max_particle_id):
         if self._tracking_initialised == False:
+            if max_particle_id > FLUKA_MAX_PARTICLE_ID:
+                raise ValueError(f"max_particle_id = {max_particle_id:,} is above the FLUKA limit of "
+                               + f"{FLUKA_MAX_PARTICLE_ID:,} (MPPBUN in mgdraw.f). Track fewer "
+                               + "particles per job.")
             self.assert_particle_ref()
             _, A0, Z0, name = pdg.get_properties_from_pdg_id(self.particle_ref.pdg_id[0], long_name=True)
             # FLUKA expects units of MeV
@@ -580,14 +590,6 @@ class FlukaEngine(BaseEngine):
             raise NotImplementedError("Only True/False or a list of collimator names "
                                     + "is allowed for `touches` for now.")
         else:
-            # Check max particle ID limit to prevent FLUKA crash
-            # line 169: /eos/project-f/flukafiles/fluka-coupling/fluka_coupling/fluka/mgdraw.f
-            if self.max_particle_id >= 100_000:
-                raise ValueError(f"max(particle_id) = {self.max_particle_id:,}\n"
-                    "The MPPBUN FLUKA variable has a hardcoded limit of 100k.\n"
-                    "This is related to the limit of impacts treated by FLUKA.\n"
-                    "Aborting to prevent FLUKA crash.")
-
             relcol = (self.cwd / 'relcol.dat').resolve()
             # First line is the number of collimators, second line is the IDs (no newline at end)
             with relcol.open('w') as fid:
