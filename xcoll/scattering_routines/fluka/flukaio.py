@@ -75,9 +75,9 @@ class FlukaIOConnection:
     host, port : str, int
         Where the flukaserver listens (as written by it in network.nfo).
     timeout : float
-        Maximum time in seconds to wait without receiving any data.
+        Maximum time in seconds to wait without receiving or sending any data.
     is_alive : callable, optional
-        Called while waiting for data; if it returns False, the wait is aborted
+        Called while waiting for data or for the server to read; if it returns False, the wait is aborted
         instead of running into the full timeout.
     poll_interval : float
         How often (in seconds) `is_alive` is checked while waiting.
@@ -187,12 +187,27 @@ class FlukaIOConnection:
                      + f"expected {FLUKAIO_MAJOR_VERSION}.x).")
 
     def _send(self, data):
+        # The socket times out every poll_interval (to check is_alive). FLUKA reads one particle
+        # at a time and simulates it before reading the next, so sending a batch larger than the
+        # socket buffers can block much longer: wait like _ensure does, up to the full timeout
         if self._sock is None:
             raise FlukaIOError("Not connected to the FLUKA server.")
-        try:
-            self._sock.sendall(data)
-        except OSError as error:
-            self._fail(f"Failed to send data to the FLUKA server ({error}).", error)
+        view = memoryview(data)
+        last_sent = monotonic()
+        while view:
+            try:
+                sent = self._sock.send(view)
+            except socket.timeout:
+                if self.is_alive is not None and not self.is_alive():
+                    self._fail("The FLUKA server died while sending data.")
+                if monotonic() - last_sent > self.timeout:
+                    self._fail(f"Timed out after {self.timeout}s while sending data "
+                             + f"to the FLUKA server.")
+                continue
+            except OSError as error:
+                self._fail(f"Failed to send data to the FLUKA server ({error}).", error)
+            view = view[sent:]
+            last_sent = monotonic()
 
     def _ensure(self, nbytes):
         # Read from the socket until the buffer holds at least nbytes

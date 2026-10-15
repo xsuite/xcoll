@@ -11,6 +11,7 @@
 import socket
 import struct
 import threading
+import time
 
 import numpy as np
 import pytest
@@ -27,14 +28,20 @@ FIELDS = ['id', 'gen', 'x', 'y', 'z', 'tx', 'ty', 'tz', 'm', 'pc', 't',
 
 class FakeFlukaServer:
     """Follows the message sequence of flukaserver. `on_batch(particles)` returns the
-    list of particle dicts to send back; returning None closes the connection."""
+    list of particle dicts to send back; returning None closes the connection.
+    `pause`: seconds without reading after the first particle of each batch, like FLUKA
+    simulating showers (it reads one particle per call of SOURCE); with a small receive
+    buffer, so that the client cannot write a large batch before the server reads again."""
 
-    def __init__(self, on_batch=None, hsk_major=3, reply_hsk=True):
+    def __init__(self, on_batch=None, hsk_major=3, reply_hsk=True, pause=0.):
         self.on_batch = on_batch if on_batch is not None else (lambda parts: parts)
         self.hsk_major = hsk_major
         self.reply_hsk = reply_hsk
+        self.pause = pause
         self.received = {'npart': None, 'brho': None, 'ipt': [], 'batches': [], 'end': False}
         self._listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        if pause:
+            self._listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
         self._listener.bind(('localhost', 0))
         self._listener.listen(1)
         self.port = self._listener.getsockname()[1]
@@ -81,6 +88,8 @@ class FakeFlukaServer:
                     batch = []
                 elif mtype == 1:
                     batch.append(dict(zip(FIELDS, PART.unpack(msg)[2:])))
+                    if self.pause and len(batch) == 1:
+                        time.sleep(self.pause)
                 elif mtype == 2:
                     self.received['batches'].append(batch)
                     reply = self.on_batch(batch)
@@ -245,6 +254,44 @@ def test_dead_server_and_timeout():
         conn.receive_batch()
     hang.set()
     server.join()
+
+
+def test_slow_server_large_batch():
+    # A batch larger than the socket buffers, to a server that stops reading for longer than
+    # poll_interval: sending must wait for it (up to the timeout), not fail after poll_interval
+    num_part = 100_000   # 12 MB
+    server = FakeFlukaServer(lambda parts: parts[:3], pause=1.)
+    conn = FlukaIOConnection('localhost', server.port, timeout=10, poll_interval=0.1)
+    conn.send_npart(num_part)
+    conn.send_brho(1.)
+    conn.send_batch(1, 1, to_flukaio(_make_data(num_part), num_part, 0.9))
+    assert len(conn.receive_batch()) == 3
+    assert conn.close()
+    server.join()
+    assert len(server.received['batches'][0]) == num_part
+
+
+def test_dead_server_and_timeout_while_sending():
+    num_part = 100_000
+    # The server process "dies" while the client is still sending
+    alive = [True]
+    server = FakeFlukaServer(pause=10.)
+    conn = FlukaIOConnection('localhost', server.port, timeout=100, poll_interval=0.1,
+                             is_alive=lambda: alive[0])
+    conn.send_npart(num_part)
+    conn.send_brho(1.)
+    threading.Timer(0.5, lambda: alive.__setitem__(0, False)).start()
+    with pytest.raises(FlukaIOError, match='died'):
+        conn.send_batch(1, 1, to_flukaio(_make_data(num_part), num_part, 0.9))
+    assert not conn.connected
+
+    # Plain timeout: no progress for longer than timeout
+    server = FakeFlukaServer(pause=10.)
+    conn = FlukaIOConnection('localhost', server.port, timeout=0.5, poll_interval=0.1)
+    conn.send_npart(num_part)
+    conn.send_brho(1.)
+    with pytest.raises(FlukaIOError, match='Timed out'):
+        conn.send_batch(1, 1, to_flukaio(_make_data(num_part), num_part, 0.9))
 
 
 def test_conversion_roundtrip():
