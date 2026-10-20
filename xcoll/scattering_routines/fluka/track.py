@@ -97,7 +97,7 @@ def _track_fortran(track_fluka, coll, data, npart, available_capacity, turn_in):
 
 def check_fluka_particle_ids(particle_id, name):
     """Stop before sending particles with a FLUKA id above MPPBUN to FLUKA, which would abort
-    (the connection is then closed without a message on the Xcoll side)."""
+    (the connection is then closed without a message on the Xcoll side). Only with touches (USERDUMP)."""
     max_sent = int(np.max(particle_id)) + 1   # FLUKA ids start from 1
     if max_sent > FLUKA_MAX_PARTICLE_ID:
         raise RuntimeError(f"A particle with FLUKA id {max_sent:,} would be sent to {name}, above "
@@ -122,7 +122,8 @@ def track_core(coll, part):
     assert npart  <= part._num_active_particles
     if npart == 0:
         return
-    check_fluka_particle_ids(part.particle_id[send_to_fluka], coll.name)
+    if engine._touches:
+        check_fluka_particle_ids(part.particle_id[send_to_fluka], coll.name)
 
     # Get particle data
     m0         = part.mass0

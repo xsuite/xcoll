@@ -24,8 +24,9 @@ server_log   = "rfluka.log"
 pyfluka_log  = "pyfluka.log"
 
 # FLUKA aborts ("increase MPPBUN") when a particle with a FLUKA id above this enters a jaw:
-# PARAMETER (MPPBUN = 100000) in fluka_coupling/fluka/mgdraw.f (arrays per particle id, used for all
-# collimators, with or without touches). Xcoll sends the particle id + 1, and FLUKA secondaries get ids
+# PARAMETER (MPPBUN = 100000) in fluka_coupling/fluka/mgdraw.f (arrays per particle id, in BXDRAW).
+# BXDRAW is only called when the input has a USERDUMP card, which Xcoll writes only for touches: the
+# limit only applies with touches. Xcoll sends the particle id + 1, and FLUKA secondaries get ids
 # above the primaries, so the primaries should leave room for them.
 FLUKA_MAX_PARTICLE_ID = 100_000
 
@@ -64,6 +65,7 @@ class FlukaEngine(BaseEngine):
         self._flukaio_beta0 = None
         self._backend = 'python'
         self._rfluka_warning_given = False
+        self._touches = False      # touches requested: the MPPBUN particle-id limit applies
         kwargs.setdefault('_timeout_sec', 36000)
         kwargs.setdefault('_network_port', -1)
         kwargs.setdefault('_max_particle_id', -1)
@@ -167,7 +169,7 @@ class FlukaEngine(BaseEngine):
 
     def init_tracking(self, max_particle_id):
         if self._tracking_initialised == False:
-            if max_particle_id > FLUKA_MAX_PARTICLE_ID:
+            if self._touches and max_particle_id > FLUKA_MAX_PARTICLE_ID:
                 raise ValueError(f"max_particle_id = {max_particle_id:,} is above the FLUKA limit of "
                                + f"{FLUKA_MAX_PARTICLE_ID:,} (MPPBUN in mgdraw.f). Track fewer "
                                + "particles per job.")
@@ -243,6 +245,7 @@ class FlukaEngine(BaseEngine):
         from .fluka_input import verify_insertion_file
         verify_insertion_file(self.input_file[1], self._element_dict)
         self._create_touches(touches)
+        self._touches = bool(touches)
         if self.backend == 'fortran':
             self._init_fortran(fortran_debug_level)
         self._declare_network()

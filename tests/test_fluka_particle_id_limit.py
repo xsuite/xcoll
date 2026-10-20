@@ -3,8 +3,8 @@
 # Copyright (c) CERN, 2026.                 #
 # ######################################### #
 
-# FLUKA aborts on particle ids above MPPBUN (mgdraw.f); Xcoll must stop before sending them.
-# These tests need neither FLUKA nor a compiler.
+# FLUKA aborts on particle ids above MPPBUN (mgdraw.f) when touches are recorded (USERDUMP card);
+# Xcoll must stop before sending them, and only then. These tests need neither FLUKA nor a compiler.
 
 import numpy as np
 import pytest
@@ -32,6 +32,29 @@ def test_init_tracking_too_many_primaries():
     # Checked before anything is sent to FLUKA, so no FLUKA server is needed
     engine = xc.fluka.engine
     assert not engine._tracking_initialised
-    with pytest.raises(ValueError, match='above the FLUKA limit of 100,000'):
+    engine._touches = True
+    try:
+        with pytest.raises(ValueError, match='above the FLUKA limit of 100,000'):
+            engine.init_tracking(FLUKA_MAX_PARTICLE_ID + 1)
+        assert not engine._tracking_initialised
+    finally:
+        engine._touches = False
+
+
+def test_init_tracking_without_touches_has_no_limit():
+    # Without touches there is no USERDUMP card, so BXDRAW (and MPPBUN) is never used by FLUKA:
+    # init_tracking must not stop on the particle id (it fails later here, for lack of a reference particle)
+    engine = xc.fluka.engine
+    assert not engine._touches
+    with pytest.raises(Exception) as err:
         engine.init_tracking(FLUKA_MAX_PARTICLE_ID + 1)
-    assert not engine._tracking_initialised
+    assert 'above the FLUKA limit' not in str(err.value)
+    engine._tracking_initialised = False
+
+
+def test_userdump_only_with_touches():
+    # The MPPBUN check follows the USERDUMP card in the scoring include file
+    from xcoll.scattering_routines.fluka.includes import _scoring_include_file
+    import inspect
+    src = inspect.getsource(_scoring_include_file)
+    assert 'if get_touches:' in src and 'USERDUMP' in src.split('if get_touches:')[1].split('if verbose')[0]
