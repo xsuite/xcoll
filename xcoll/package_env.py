@@ -93,6 +93,7 @@ class BaseInterface:
     _paths = {} # The value is the parent depth that needs to be brute-forced (0 = file itself, None = no brute-force)
     _optional_paths = {}
     _read_only_paths = {}
+    _settings = {}  # Other settings saved in the configuration file, with their default
 
     def __init__(self, *args, **kwargs):
         self._temp_dir = None
@@ -100,6 +101,8 @@ class BaseInterface:
             setattr(self, f'_{path}', None)
         for path in self._optional_paths.keys():
             setattr(self, f'_{path}', None)
+        for key, default in self._settings.items():
+            setattr(self, f'_{key}', default)
         self._config_dir.mkdir(parents=True, exist_ok=True)
         self._data_dir.mkdir(parents=True, exist_ok=True)
         self._lib_dir.mkdir(parents=True, exist_ok=True)
@@ -148,6 +151,8 @@ class BaseInterface:
                     res.append(f"    {path:<20} None (read-only)")
                 else:
                     res.append(f"    {path:<20} {value.as_posix()} (read-only)")
+            for key in self._settings.keys():
+                res.append(f"    {key + ':':<20} {getattr(self, f'_{key}')}")
         return "\n".join(res)
 
     @property
@@ -234,6 +239,8 @@ class BaseInterface:
             if value:
                 value = FsPath(value).as_posix()
             data['read_only_paths'][path] = value
+        if self._settings:
+            data['settings'] = {key: getattr(self, f'_{key}') for key in self._settings.keys()}
         # Check if anything changed
         with open(self._config_file, 'r') as fid:
             try:
@@ -266,6 +273,9 @@ class BaseInterface:
             setattr(self, f'_{key}', FsPath(value) if value else None)
         for key, value in data['read_only_paths'].items():
             setattr(self, f'_{key}', FsPath(value) if value else None)
+        for key, value in data.get('settings', {}).items():  # Optional: older files have none
+            if key in self._settings:
+                setattr(self, f'_{key}', value)
 
     @contextmanager
     def preserve_environment(self):

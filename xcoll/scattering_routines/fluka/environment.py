@@ -23,6 +23,7 @@ class FlukaInterface(BaseInterface):
     _paths = {'fluka': 2, 'flukaserver': 1, 'linebuilder': 0}
     _optional_paths = {'flair': 1}
     _read_only_paths = {'fedb': 0}
+    _settings = {'backend': 'python'}
 
     def __init__(self):
         super().__init__()
@@ -35,15 +36,35 @@ class FlukaInterface(BaseInterface):
         return self.data_dir / 'fedb'
 
     @property
-    def compiled(self):
-        import xcoll as xc
-        if xc.fluka.engine.backend == 'python':
-            return True  # The pure-Python FlukaIO client needs no compilation
+    def backend(self):
+        """Default FLUKA backend of the engine, saved in the configuration file."""
+        return self._backend
+
+    @backend.setter
+    def backend(self, val):
+        if val not in ('python', 'fortran'):
+            raise ValueError("`backend` has to be 'python' or 'fortran'!")
+        if val == 'fortran' and not self.pyflukaf_compiled:
+            raise RuntimeError("The 'fortran' backend needs pyflukaf: run "
+                             + "`xc.fluka.interface.compile()` first.")
+        if val != self._backend:
+            self._backend = val
+            self.save()
+
+    @property
+    def pyflukaf_compiled(self):
         try:
             from pyflukaf import track_fluka
             return True
         except (ModuleNotFoundError, ImportError):
             return False
+
+    @property
+    def compiled(self):
+        import xcoll as xc
+        if xc.fluka.engine.backend == 'python':
+            return True  # The pure-Python FlukaIO client needs no compilation
+        return self.pyflukaf_compiled
 
 
     def compile(self, flukaio_lib=None, flukaio_path=None, verbose=False):

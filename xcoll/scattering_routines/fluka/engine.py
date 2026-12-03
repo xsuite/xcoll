@@ -63,7 +63,7 @@ class FlukaEngine(BaseEngine):
         self._flukaio_connected = False
         self._flukaio = None
         self._flukaio_beta0 = None
-        self._backend = 'python'
+        self._backend = None       # None: use the default from the interface (FLUKA config)
         self._rfluka_warning_given = False
         self._touches = False      # touches requested: the MPPBUN particle-id limit applies
         kwargs.setdefault('_timeout_sec', 36000)
@@ -110,14 +110,17 @@ class FlukaEngine(BaseEngine):
     @property
     def backend(self):
         """How Xcoll talks to the FLUKA server: 'python' (pure-Python FlukaIO
-        client, default) or 'fortran' (the compiled pyflukaf module)."""
+        client) or 'fortran' (the compiled pyflukaf module). Defaults to the FLUKA config."""
+        if self._backend is None:
+            import xcoll as xc
+            return xc.fluka.interface.backend
         return self._backend
 
     @backend.setter
     def backend(self, val):
-        if val not in ('python', 'fortran'):
+        if val is not None and val not in ('python', 'fortran'):
             raise ValueError("`backend` has to be 'python' or 'fortran'!")
-        if self._flukaio_connected and val != self._backend:
+        if self._flukaio_connected and val != self.backend:
             raise RuntimeError("Cannot change the backend while connected to FLUKA. "
                              + "Stop the engine first.")
         self._backend = val
