@@ -1,6 +1,6 @@
 # This is a script to test the FLUKA integration into xtrack.
-# Before running the script, the source code needs to be compiled. In the root
-# package folder, run ./compile_fluka.sh to do so.
+# FLUKA needs to be set up first (paths to the executables and the FEDB), see
+# fluka_init.py.
 
 import numpy as np
 import xpart as xp
@@ -73,7 +73,7 @@ parents = part1.parent_particle_id[mask]
 output = part1.kin_xp[mask] - part_init.kin_xp[parents]
 new_mask = (output > -cutoff) & (output < cutoff)   # For visibility
 ax[0, 0].hist2d(part_init.x[parents][new_mask], output[new_mask], 200)
-ax[0, 0].axhline(coll1.jaw_L, color='black', ls='--')
+ax[0, 0].axvline(coll1.jaw_L, color='black', ls='--')
 # ax[0, 0].set_xlabel('x [m]')
 ax[0, 0].set_ylabel(r'$\theta_f$ - $\theta_i$ [rad]')
 ax[0, 0].set_ylim(-cutoff, cutoff)
@@ -84,22 +84,22 @@ parents2 = part2.parent_particle_id[mask2]
 output2 = part2.kin_xp[mask2] - part_init.kin_xp[parents2]
 new_mask2 = (output2 > -cutoff) & (output2 < cutoff)
 ax[0, 1].hist2d(part_init.x[parents2][new_mask2], output2[new_mask2], 200)
-ax[0, 1].axhline(coll2.jaw_L, color='black', ls='--')
+ax[0, 1].axvline(coll2.jaw_L, color='black', ls='--')
 ax[0, 1].set_ylim(-cutoff, cutoff)
 ax[0, 1].set_title('Everest')
 
 # Plot only particles that hit
 new_mask = new_mask & (part_init.x[parents] >= coll1.jaw_L)
 ax[1, 0].hist2d(part_init.x[parents][new_mask], output[new_mask], 200)
-ax[1, 0].axhline(coll1.jaw_L, color='black', ls='--')
-ax[0, 1].set_ylim(-cutoff, cutoff)
+ax[1, 0].axvline(coll1.jaw_L, color='black', ls='--')
+ax[1, 0].set_ylim(-cutoff, cutoff)
 ax[1, 0].set_xlabel('x [m]')
 ax[1, 0].set_ylabel(r'$\theta_f$ - $\theta_i$ [rad]')
 
 new_mask2 = new_mask2 & (part_init.x[parents2] >= coll2.jaw_L)
 ax[1, 1].hist2d(part_init.x[parents2][new_mask2], output2[new_mask2], 200)
-ax[1, 1].axhline(coll2.jaw_L, color='black', ls='--')
-ax[0, 1].set_ylim(-cutoff, cutoff)
+ax[1, 1].axvline(coll2.jaw_L, color='black', ls='--')
+ax[1, 1].set_ylim(-cutoff, cutoff)
 ax[1, 1].set_xlabel('x [m]')
 
 plt.tight_layout()

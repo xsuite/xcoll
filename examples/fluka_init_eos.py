@@ -11,9 +11,12 @@ xc.fluka.interface.flair       = '/eos/project/f/flukafiles/fluka-coupling/flair
 print(xc.fluka.interface)
 print()
 
-# Compile the FLUKA interface. This should be done within the environment it will be used to avoid dependency issues.
+# Xcoll talks to the FLUKA server with a pure-Python client by default ('python' backend).
+# For the compiled 'fortran' backend, compile the interface and set it as default. This should be done
+# within the environment it will be used to avoid dependency issues.
 # E.g. when running on HTCondor with cvmfs, compile with cvmfs sourced.
-xc.fluka.interface.compile(flukaio_path='/eos/project-c/collimation-team/software/flukaio', verbose=True)
+# xc.fluka.interface.compile(flukaio_path='/eos/project-c/collimation-team/software/flukaio', verbose=True)
+# xc.fluka.interface.backend = 'fortran'
 
 # Import a FLUKA FEDB
 xc.fluka.interface.import_fedb(fedb_path='/eos/project/c/collimation-team/software/fedb_coupling', verbose=True, overwrite=False)
