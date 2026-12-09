@@ -1,0 +1,186 @@
+# copyright ############################### #
+# This file is part of the Xcoll package.   #
+# Copyright (c) CERN, 2026.                 #
+# ######################################### #
+
+"""Per-test worker RSS profiling, including fixture setup and teardown."""
+
+import math
+import sys
+from threading import Event, Thread
+
+import pytest
+
+
+_MIB = 2**20
+
+
+def _high_water_rss():
+    # ru_maxrss is a lifetime peak, not a per-test peak. It is useful only
+    # when the current test establishes a new high-water mark.
+    if sys.platform == 'darwin' or sys.platform.startswith('linux'):
+        import resource
+        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return rss if sys.platform == 'darwin' else rss * 1024
+    return 0
+
+
+class _MemorySampler:
+    def __init__(self, process, interval):
+        self.process = process
+        self.interval = interval
+        self.stop_event = Event()
+        self.initial = self._rss()
+        self.peak = self.initial
+        self.high_water = _high_water_rss()
+        self.thread = Thread(target=self._sample, daemon=True)
+        self.thread.start()
+
+    def _rss(self):
+        return self.process.memory_info().rss
+
+    def _sample(self):
+        while not self.stop_event.wait(self.interval):
+            self.peak = max(self.peak, self._rss())
+
+    def stop(self):
+        self.stop_event.set()
+        self.thread.join()
+        final = self._rss()
+        peak = max(self.peak, final)
+        high_water = _high_water_rss()
+        if high_water > self.high_water:
+            peak = max(peak, high_water)
+        return {'initial': self.initial, 'peak': peak, 'final': final,
+                'increase': peak - self.initial, 'retained': final - self.initial}
+
+
+def pytest_addoption(parser):
+    group = parser.getgroup('xcoll memory profiling')
+    group.addoption('--memory', type=int, default=10, metavar='N',
+                    help='Show the N largest per-test RSS increases and retained '
+                         'RSS changes (0: all).')
+    group.addoption('--memory-min', type=float, default=50, metavar='MiB',
+                    help='Minimum RSS increase or retained RSS to report in the summary.')
+    group.addoption('--memory-interval', type=float, default=0.02, metavar='SECONDS',
+                    help='RSS sampling interval per worker (default: 0.02 s).')
+    group.addoption('--no-memory', action='store_true',
+                    help='Disable memory profiling and its report columns.')
+
+
+def pytest_configure(config):
+    if config.getoption('--no-memory'):
+        return
+    count = config.getoption('--memory')
+    minimum = config.getoption('--memory-min')
+    interval = config.getoption('--memory-interval')
+    if count < 0 or not math.isfinite(minimum) or minimum < 0:
+        raise pytest.UsageError('--memory and --memory-min must be non-negative.')
+    if not math.isfinite(interval) or interval <= 0:
+        raise pytest.UsageError('--memory-interval must be finite and positive.')
+    try:
+        import psutil
+    except ImportError as exc:
+        raise pytest.UsageError('Memory profiling requires psutil. Install '
+                                'xcoll[tests] or use --no-memory.') from exc
+    config.pluginmanager.register(_MemoryPlugin(psutil.Process(), interval, count, minimum),
+                                  'xcoll-memory-profiler')
+
+
+class _MemoryPlugin:
+    def __init__(self, process, interval, count, minimum):
+        self.process = process
+        self.interval = interval
+        self.count = count
+        self.minimum = minimum * _MIB
+        self.sampler = None
+        self.results = {}
+        self.worker_peaks = {}
+
+    @pytest.hookimpl(hookwrapper=True, tryfirst=True)
+    def pytest_runtest_protocol(self, item, nextitem):
+        self.sampler = _MemorySampler(self.process, self.interval)
+        try:
+            yield
+        finally:
+            # Normally stopped while making the teardown report. Also clean up
+            # on interruption or if another plugin aborts the test protocol.
+            if self.sampler is not None:
+                self.sampler.stop()
+                self.sampler = None
+
+    @pytest.hookimpl(hookwrapper=True, tryfirst=True)
+    def pytest_runtest_makereport(self, item, call):
+        outcome = yield
+        report = outcome.get_result()
+        if report.when == 'teardown' and self.sampler is not None:
+            # Public TestReport serialization (also used by xdist) preserves
+            # custom attributes consisting of JSON-compatible values.
+            report.xcoll_memory = self.sampler.stop()
+            self.sampler = None
+
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_runtest_logreport(self, report):
+        memory = getattr(report, 'xcoll_memory', None)
+        if memory is None:
+            return
+        worker = getattr(report, 'worker_id', 'master')
+        self.results[report.nodeid] = memory
+        self.worker_peaks[worker] = max(self.worker_peaks.get(worker, 0), memory['peak'])
+
+    def pytest_terminal_summary(self, terminalreporter):
+        if not self.results:
+            return
+        for key, heading in (('increase', 'largest peak RSS increases'),
+                             ('retained', 'largest retained RSS increases')):
+            ranked = sorted(self.results.items(), key=lambda pair: pair[1][key], reverse=True)
+            ranked = [(nodeid, mem) for nodeid, mem in ranked if mem[key] >= self.minimum]
+            if self.count:
+                ranked = ranked[:self.count]
+            if not ranked:
+                continue
+            terminalreporter.write_sep('=', f'{heading} (MiB)')
+            for nodeid, mem in ranked:
+                terminalreporter.write_line(
+                    f'{mem[key] / _MIB:+9.1f}  '
+                    f'(peak {mem["peak"] / _MIB:8.1f})  {nodeid}')
+        terminalreporter.write_sep('=', 'observed peak RSS per worker (MiB)')
+        for worker, peak in sorted(self.worker_peaks.items()):
+            terminalreporter.write_line(f'{peak / _MIB:9.1f}  {worker}')
+
+    @pytest.hookimpl(optionalhook=True)
+    def pytest_html_results_table_header(self, cells):
+        for key, label in (('peak', 'Peak RSS'), ('increase', 'Peak increase'),
+                           ('retained', 'Retained RSS')):
+            cells.append(f'<th class="sortable {key}" data-column-type="{key}">'
+                         f'{label} (MiB)</th>')
+
+    @pytest.hookimpl(optionalhook=True)
+    def pytest_html_results_table_row(self, report, cells):
+        # pytest-html renders the test's reports after receiving teardown.
+        # Earlier reports need not contain the final measurement themselves.
+        memory = self.results.get(report.nodeid)
+        for key in ('peak', 'increase', 'retained'):
+            cells.append(_html_cell(key, memory[key] if memory is not None else None))
+
+    @pytest.hookimpl(optionalhook=True)
+    def pytest_html_results_table_html(self, report, data):
+        memory = self.results.get(report.nodeid)
+        if memory is not None:
+            data.append('\nMemory (worker RSS, MiB): '
+                        f'initial {memory["initial"] / _MIB:.1f}, '
+                        f'peak {memory["peak"] / _MIB:.1f}, '
+                        f'final {memory["final"] / _MIB:.1f}, '
+                        f'peak increase {memory["increase"] / _MIB:+.1f}, '
+                        f'retained {memory["retained"] / _MIB:+.1f}\n')
+
+
+def _html_cell(key, value):
+    if value is None:
+        return f'<td class="col-{key}"></td>'
+    # pytest-html 4.x sorts custom columns lexicographically by cell contents.
+    # Prefix with a hidden, fixed-width, biased integer so signed byte values
+    # sort numerically, without modifying pytest-html's JavaScript.
+    sort_key = f'{value + 2**63:020d}'
+    display = f'{value / _MIB:+.1f}' if key == 'retained' else f'{value / _MIB:.1f}'
+    return (f'<td class="col-{key}"><span hidden>{sort_key}</span>{display}</td>')

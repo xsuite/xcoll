@@ -496,3 +496,6 @@ test_rf_sweep.py::test_rf_sweep_old_style
 test_transfer_line.py::test_transfer_line[ContextCpu]
 test_transfer_line.py::test_transfer_line[ContextCpu:auto]
 test_version.py::test_version
+test_pytest_memory.py::test_memory_sampler[300-200]
+test_pytest_memory.py::test_memory_sampler[500-500]
+test_pytest_memory.py::test_memory_report

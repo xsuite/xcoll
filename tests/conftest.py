@@ -11,6 +11,9 @@ from _common_api import check_skip
 import xcoll as xc
 
 
+pytest_plugins = ("pytest_memory",)
+
+
 @pytest.fixture(scope="session")
 def running_with_xdist(worker_id):
     return worker_id != "master"
