@@ -5,13 +5,17 @@ benchmark. No external scenario module is needed. Loading input data is excluded
 from the timed installation measurements, and material tracking is not involved.
 """
 
-import hashlib
 from pathlib import Path
 
 import numpy as np
 import pytest
 import xtrack as xt
 import xcoll as xc
+
+try:
+    from .input_hashes import input_hashes
+except ImportError:
+    from input_hashes import input_hashes
 
 DATA = Path(__file__).resolve().parents[1] / 'tests' / 'data'
 ROUNDS = 5
@@ -31,8 +35,7 @@ def bench_lhc_install_everest_b1(benchmark):
     sequence = DATA / 'sequence_lhc_run3_b1.json'
     database = DATA / 'colldb_lhc_run3_ir7.yaml'
     _require_inputs(sequence, database)
-    sequence_hash = hashlib.sha256(sequence.read_bytes()).hexdigest()
-    database_hash = hashlib.sha256(database.read_bytes()).hexdigest()
+    hashes = input_hashes(sequence, database)
 
     def setup():
         # Fresh, uninstalled line for every round; none of this is timed.
@@ -58,8 +61,7 @@ def bench_lhc_install_everest_b1(benchmark):
     benchmark.extra_info.update({
         'protocol': 2, 'phase': 'installation', 'beam': 1, 'crystals': True,
         'physics_case': 'install-everest-ir7', 'installed_collimators': installed,
-        'sequence_sha256': sequence_hash,
-        'collimator_database_sha256': database_hash,
+        **hashes,
         'timed': 'colldb.install_everest_collimators(line=line)',
     })
 
@@ -71,8 +73,7 @@ def bench_lhc_install_everest_b2(benchmark):
     sequence = DATA / 'sequence_lhc_run3_b2.json'
     database = DATA / 'colldb_lhc_run3_ir7.yaml'
     _require_inputs(sequence, database)
-    sequence_hash = hashlib.sha256(sequence.read_bytes()).hexdigest()
-    database_hash = hashlib.sha256(database.read_bytes()).hexdigest()
+    hashes = input_hashes(sequence, database)
 
     def setup():
         env = xt.load(sequence)
@@ -97,8 +98,7 @@ def bench_lhc_install_everest_b2(benchmark):
     benchmark.extra_info.update({
         'protocol': 2, 'phase': 'installation', 'beam': 2, 'crystals': False,
         'physics_case': 'install-everest-ir7', 'installed_collimators': installed,
-        'sequence_sha256': sequence_hash,
-        'collimator_database_sha256': database_hash,
+        **hashes,
         'timed': 'colldb.install_everest_collimators(line=line)',
     })
 
@@ -132,7 +132,6 @@ def bench_lhc_collimator_family_and_gap_lookup(benchmark):
         'physics_case': 'family-gap-snapshot',
         'num_collimators': len(expected_names),
         'num_families': len(families),
-        'sequence_sha256': hashlib.sha256(sequence.read_bytes()).hexdigest(),
-        'collimator_database_sha256': hashlib.sha256(database.read_bytes()).hexdigest(),
+        **input_hashes(sequence, database),
         'timed': 'line.xcoll.collimators.families and .gap (per iteration)',
     })

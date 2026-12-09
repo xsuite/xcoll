@@ -57,10 +57,15 @@ def test_pr_pair_and_scheduled_physics(tmp_path):
     incompatible = copy.deepcopy(candidate)
     incompatible['benchmarks'][0]['extra_info']['particles'] = 100
     row, = pr_compare.compare(base, incompatible, baseline)
-    assert row['delta'] is None
+    assert row['delta'] == pytest.approx(10)
+    assert row['timing_status'] == 'Incompatible workload'
     assert row['pair'].status == 'INCOMPATIBLE'
+    assert row['pair'].differences == ('particles: 500 -> 100',)
     assert row['scheduled'].status == 'INCOMPATIBLE'
-    assert 'Physics vs scheduled' in pr_compare.markdown([row], 'a'*40, 'b'*40, scheduled_available=True)
+    summary = pr_compare.markdown([row], 'a'*40, 'b'*40, scheduled_available=True)
+    assert 'Physics vs scheduled' in summary
+    assert '+10.00% (Incompatible workload; not like-for-like)' in summary
+    assert 'particles: 500 -&gt; 100' in summary or 'particles: 500 -> 100' in summary
 
 
 def test_pr_new_missing_cases():

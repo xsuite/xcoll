@@ -22,13 +22,16 @@ def load_config(path=None):
     fields = data.get('comparison', {}).get('workload_fields', [])
     if not isinstance(fields, list) or not all(isinstance(v, str) for v in fields):
         raise ValueError('comparison.workload_fields must be a list of strings')
+    aliases = data.get('comparison', {}).get('raw_hash_aliases', {})
+    if not isinstance(aliases, dict) or not all(isinstance(v, str) for v in aliases.values()):
+        raise ValueError('comparison.raw_hash_aliases must map hashes to hashes')
     specifications = data.get('observables', {})
     for name, spec in specifications.items():
         if 'absolute_tolerance' not in spec:
             raise ValueError(f'Missing absolute_tolerance for {name}')
         if spec['absolute_tolerance'] < 0 or spec.get('relative_tolerance', 0) < 0 or spec.get('binomial_sigmas', 0) < 0:
             raise ValueError(f'Negative tolerance for {name}')
-    return {'fields': tuple(fields), 'observables': specifications}
+    return {'fields': tuple(fields), 'observables': specifications, 'raw_hash_aliases': aliases}
 
 
 def workload(entry, config):
@@ -40,6 +43,50 @@ def workload(entry, config):
             raise ValueError('extra_info.workload must be a mapping')
         return explicit
     return {name: extra.get(name) for name in config['fields']}
+
+
+def comparison_signature(signature, config):
+    """Normalise only explicitly reviewed legacy raw-hash equivalences.
+
+    Keep the original workload dictionary for provenance and archived PRs.
+    """
+    aliases = config.get('raw_hash_aliases', {})
+    return {key: aliases.get(value, value)
+            if key.endswith('_sha256') and not key.endswith('_semantic_sha256')
+            and isinstance(value, str) else value
+            for key, value in signature.items()}
+
+
+def workload_differences(left, right, config):
+    """Compare recorded workloads, preferring semantic hashes when available.
+
+    A missing semantic hash in an old record does not invalidate matching raw
+    hashes. Different unrecognised raw hashes remain incompatible unless both
+    semantic hashes are available and agree.
+    """
+    a, b = (comparison_signature(s, config) for s in (left, right))
+    keys = a.keys() | b.keys()
+    missing = object()
+    differences = []
+    for key in sorted(keys):
+        if key.endswith('_semantic_sha256'):
+            raw = key.removesuffix('_semantic_sha256') + '_sha256'
+            if raw in keys:
+                continue  # Evaluated together with the raw fingerprint.
+        field = key
+        if key.endswith('_sha256') and not key.endswith('_semantic_sha256'):
+            semantic = key.removesuffix('_sha256') + '_semantic_sha256'
+            if a.get(semantic) is not None and b.get(semantic) is not None:
+                field = semantic
+        before, after = a.get(field, missing), b.get(field, missing)
+        if before != after:
+            old = '<missing>' if before is missing else repr(before)
+            new = '<missing>' if after is missing else repr(after)
+            differences.append(f'{field}: {old[:200]} -> {new[:200]}'[:500])
+    # The trusted publisher bounds the size of physics details.
+    if len(differences) > 50:
+        differences = differences[:49] + [f'{len(differences) - 49} further differences']
+    return tuple(differences)
 
 
 def observables(entry, config):
