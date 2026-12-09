@@ -25,7 +25,7 @@ DATA = Path(__file__).resolve().parents[1] / 'tests' / 'data'
 @pytest.mark.benchmark(group='LHC Run 3 | analysis')
 def bench_lhc_lossmap_without_interpolation(benchmark):
     """LossMap construction for 3k B1 particles/3 turns, interpolation disabled."""
-    sequence = DATA / 'sequence_lhc_run3_b1.json'
+    sequence = DATA / 'sequence_lhc_run3_b1.json.gz'
     database = DATA / 'colldb_lhc_run3_ir7.yaml'
     if not sequence.is_file() or not database.is_file():
         pytest.skip('LHC Run 3 datasets not available')

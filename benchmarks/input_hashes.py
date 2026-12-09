@@ -1,5 +1,6 @@
 """Xcoll input fingerprints, independent of the loaders under benchmark."""
 
+import gzip
 import hashlib
 import json
 import re
@@ -118,7 +119,12 @@ def input_hashes(sequence, database):
     """Flat fingerprints for performance benchmark workload metadata."""
     result = {'semantic_hash_version': SEMANTIC_HASH_VERSION}
     for name, path in (('sequence', sequence), ('collimator_database', database)):
-        raw, semantic = file_fingerprint(path.read_bytes(), kind=name)
+        # Hash the original JSON payload, not its gzip transport.
+        # This preserves historical raw and semantic fingerprints.
+        data = path.read_bytes()
+        if name == "sequence" and path.suffix == ".gz":
+            data = gzip.decompress(data)
+        raw, semantic = file_fingerprint(data, kind=name)
         result[f'{name}_sha256'] = raw
         result[f'{name}_semantic_sha256'] = semantic
     return result
@@ -127,7 +133,9 @@ def input_hashes(sequence, database):
 def lhc_input_hashes(sequence, database):
     """Named file fingerprints for the Everest physics reference metadata."""
     flat = input_hashes(sequence, database)
-    files = (('sequence', sequence.name), ('collimator_database', database.name))
+    # Keep the logical sequence filename stable across compression.
+    files = (('sequence', sequence.name.removesuffix('.gz')),
+             ('collimator_database', database.name))
     return dict(hashes={name: flat[f'{kind}_sha256'] for kind, name in files},
                 semantic_hashes={name: flat[f'{kind}_semantic_sha256'] for kind, name in files},
                 semantic_hash_version=flat['semantic_hash_version'])

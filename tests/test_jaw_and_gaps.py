@@ -17,7 +17,7 @@ path = Path(__file__).parent / 'data'
 @pytest.mark.xcother
 @pytest.mark.parametrize("beam", [1, 2], ids=["B1", "B2"])
 def test_gaps(beam):
-    env = xt.load(path / f'sequence_lhc_run3_b{beam}.json')
+    env = xt.load(path / f'sequence_lhc_run3_b{beam}.json.gz')
     line = env[f'lhcb{beam}']
     coll = xc.BlackAbsorber(length=1.738, angle_rad=np.deg2rad(127.5))
     name = 'tcp.b6l7.b1' if beam == 1 else 'tcp.b6r7.b2'

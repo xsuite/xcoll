@@ -9,7 +9,7 @@ import xobjects as xo
 import xcoll as xc
 
 DATA = Path(__file__).resolve().parents[1] / "tests" / "data"
-SEQUENCE = DATA / "sequence_lhc_run3_b1.json"
+SEQUENCE = DATA / "sequence_lhc_run3_b1.json.gz"
 
 
 def _line():

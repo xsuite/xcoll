@@ -84,7 +84,7 @@ def build_lhc(data=DEFAULT_DATA, beam=1, crystals=False, context=None,
               energy_gev=None):
     """Prepare real Run 3 optics on CPU. Reuse this line across particle counts."""
     data = Path(data)
-    sequence = data / f'sequence_lhc_run3_b{beam}.json'
+    sequence = data / f'sequence_lhc_run3_b{beam}.json.gz'
     database = data / 'colldb_lhc_run3_ir7.yaml'
     hashes = lhc_input_hashes(sequence, database)
     env = xt.load(sequence)

@@ -7,7 +7,6 @@ import numpy as np
 
 from cpymad.madx import Madx
 
-import xobjects as xo
 import xtrack as xt
 import xpart as xp
 
@@ -15,7 +14,7 @@ import xpart as xp
 input_file  = Path(str(sys.argv[1]))
 beam        = int(sys.argv[2])
 
-output_file = input_file.parent / (input_file.stem + '.json')
+output_file = input_file.parent / (input_file.stem + '.json.gz')
 
 
 mad = Madx()
@@ -103,15 +102,12 @@ assert not np.any(df_patched.has_aperture_problem)
 
 
 # Save to json
-with open(output_file, 'w') as fid:
-    json.dump(line.to_dict(), fid, cls=xo.JEncoder, indent=True)
+line.to_json(output_file)
 
 
 # Load from json to check that there are no loading errors
 print("Reloading file to test json is not corrupted..")
-with open(output_file, 'r') as fid:
-    loaded_dct = json.load(fid)
-newline = xt.Line.from_dict(loaded_dct)
+newline = xt.load(output_file)
 assert xt._lines_equal(line, newline)
 print("All done.")
 

@@ -1,3 +1,4 @@
+import gzip
 import json
 from pathlib import Path
 import numpy as np
@@ -20,7 +21,7 @@ path = Path.cwd()
 
 
 def _make_collimator_ref(name):
-    with open(Path(path, 'initial.json'), 'r') as fid:
+    with gzip.open(Path(path, 'initial.json.gz'), 'rt', encoding='utf-8') as fid:
         part = xp.Particles.from_dict(json.load(fid))
     with open(Path(path, 'Collimators', name+'.json'), 'r') as fid:
         colldict = json.load(fid)
@@ -30,7 +31,7 @@ def _make_collimator_ref(name):
         coll = xc.EverestCrystal.from_dict(colldict)
     coll.track(part)
     part.sort(interleave_lost_particles=True)
-    with open(Path(path, 'Ref',name+'.json'), 'w') as fid:
+    with gzip.open(Path(path, 'Ref',name+'.json.gz'), 'wt', encoding='utf-8') as fid:
         json.dump(part.to_dict(), fid, cls=xo.JEncoder)
 
 

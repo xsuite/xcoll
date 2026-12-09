@@ -27,7 +27,7 @@ path_in = Path(__file__).parent
 
 
 # Load from json
-env = xt.load(path_in / 'machines' / f'lhc_run3_b{beam}_no_aper.json')
+env = xt.load(path_in / 'machines' / f'lhc_run3_b{beam}_no_aper.json.gz')
 line = env[f'lhcb{beam}']
 
 

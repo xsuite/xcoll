@@ -32,7 +32,7 @@ def _require_inputs(*paths):
 @pytest.mark.benchmark(group='LHC Run 3 | installation')
 def bench_lhc_install_everest_b1(benchmark):
     """Install the B1 IR7 Everest collimation system, including the crystals."""
-    sequence = DATA / 'sequence_lhc_run3_b1.json'
+    sequence = DATA / 'sequence_lhc_run3_b1.json.gz'
     database = DATA / 'colldb_lhc_run3_ir7.yaml'
     _require_inputs(sequence, database)
     hashes = input_hashes(sequence, database)
@@ -70,7 +70,7 @@ def bench_lhc_install_everest_b1(benchmark):
 @pytest.mark.benchmark(group='LHC Run 3 | installation')
 def bench_lhc_install_everest_b2(benchmark):
     """Install the B2 IR7 Everest collimation system without crystals."""
-    sequence = DATA / 'sequence_lhc_run3_b2.json'
+    sequence = DATA / 'sequence_lhc_run3_b2.json.gz'
     database = DATA / 'colldb_lhc_run3_ir7.yaml'
     _require_inputs(sequence, database)
     hashes = input_hashes(sequence, database)
@@ -107,7 +107,7 @@ def bench_lhc_install_everest_b2(benchmark):
 @pytest.mark.benchmark(group='LHC Run 3 | line tools')
 def bench_lhc_collimator_family_and_gap_lookup(benchmark):
     """Read collimator family membership and configured gaps on a real line."""
-    sequence = DATA / 'sequence_lhc_run3_b1.json'
+    sequence = DATA / 'sequence_lhc_run3_b1.json.gz'
     database = DATA / 'colldb_lhc_run3_ir7.yaml'
     _require_inputs(sequence, database)
     env = xt.load(sequence)

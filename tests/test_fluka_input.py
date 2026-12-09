@@ -142,7 +142,7 @@ def test_fluka_input_line(ignore_crystals, register_cleanup):
         xc.fluka.engine.stop(clean=True)
     beam = 1
     path = Path(__file__).parent
-    env = xt.load(path / 'data' / f'sequence_lhc_run3_b{beam}.json')
+    env = xt.load(path / 'data' / f'sequence_lhc_run3_b{beam}.json.gz')
     line = env.lines[f'lhcb{beam}']
     colldb = xc.CollimatorDatabase.from_yaml(path / 'data' / f'colldb_lhc_run3_ir7.yaml', beam=beam,
                                              ignore_crystals=ignore_crystals)
@@ -258,7 +258,7 @@ def test_fluka_input_gap_above_100_sigma(register_cleanup):
         xc.fluka.engine.stop(clean=True)
     beam = 1
     path = Path(__file__).parent
-    env = xt.load(path / 'data' / f'sequence_lhc_run3_b{beam}.json')
+    env = xt.load(path / 'data' / f'sequence_lhc_run3_b{beam}.json.gz')
     line = env.lines[f'lhcb{beam}']
     colldb = xc.CollimatorDatabase.from_yaml(path / 'data' / 'colldb_lhc_run3_ir7.yaml', beam=beam,
                                              ignore_crystals=True)

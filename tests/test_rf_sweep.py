@@ -27,13 +27,13 @@ def test_rf_sweep(sweep, beam, test_context):
     if beam == 3:
         bh = 3.5e-3
         sweep *= 25
-        line = xt.load(path / f'sequence_sps_q20_inj.json')['sps']
+        line = xt.load(path / f'sequence_sps_q20_inj.json.gz')['sps']
         line.insert('cavity_mid', xt.Marker(), at=2822) # Inside thick cavity as to slice it
         tt_c = line.get_table().rows['ac.*']
         assert 'ThickSliceCavity' in tt_c.element_type
     else:
         bh = 3.e-4
-        env = xt.load(path / f'sequence_lhc_run3_b{beam}.json')
+        env = xt.load(path / f'sequence_lhc_run3_b{beam}.json.gz')
         line = env[f'lhcb{beam}']
 
     line.build_tracker(_context=test_context)
@@ -60,7 +60,7 @@ def test_rf_sweep_harmonic_number():
     """Test that RFSweep correctly resolves frequency from harmonic when frequency==0."""
     num_turns = 6000
     num_particles = 5
-    env = xt.load(path / f'sequence_lhc_run3_b2.json')
+    env = xt.load(path / f'sequence_lhc_run3_b2.json.gz')
     line = env['lhcb2']
 
     # Find the main RF cavity and record its frequency, then switch to harmonic number
@@ -105,7 +105,7 @@ def test_rf_sweep_harmonic_number():
 def test_rf_sweep_old_style():
     num_turns = 6000
     num_particles = 5
-    env = xt.load(path / f'sequence_lhc_run3_b2.json')
+    env = xt.load(path / f'sequence_lhc_run3_b2.json.gz')
     line = env['lhcb2']
 
     line.build_tracker()

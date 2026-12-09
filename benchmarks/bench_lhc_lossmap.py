@@ -30,7 +30,7 @@ def _build_lhc_case(n_particles, n_turns, include_crystals):
     This helper stays in this benchmark file for readability.
     """
     beam = 1
-    sequence = DATA / "sequence_lhc_run3_b1.json"
+    sequence = DATA / "sequence_lhc_run3_b1.json.gz"
     database = DATA / "colldb_lhc_run3_ir7.yaml"
     if not sequence.exists() or not database.exists():
         pytest.skip(f"LHC benchmark data not found in {DATA}")

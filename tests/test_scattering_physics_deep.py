@@ -159,7 +159,7 @@ def test_deep_physics_check(engine, log_impacts, mark_scattered_particles, runni
     if xc_engine.is_running():
         xc_engine.stop(clean=True)
 
-    num_part = 24_000      # When this is changed, need to re-generate input distribution (rm data/{engine}_part_init.json)
+    num_part = 24_000      # When this is changed, need to re-generate input distribution (rm data/{engine}_part_init.json.gz)
     capacity = 4*num_part  # When this is changed, need to re-generate input distribution
     particle_ref = xt.Particles('proton', p0c=6.8e12)
 
@@ -563,7 +563,7 @@ def _create_masked_particles(num_part, capacity, engine, coll_has_flanges):
     ])
 
     # Coordinates
-    init_file = Path(f'data/{engine}_part_init.json')
+    init_file = Path(f'data/{engine}_part_init.json.gz')
     if init_file.exists():
         part = xt.Particles.from_dict(xc.json.json_load(init_file))
 

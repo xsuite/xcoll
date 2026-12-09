@@ -155,3 +155,17 @@ assert.equal(s.slow,0);assert.equal(s.qualified,1);assert.equal(s.comparable,1);
 assert.equal(s.status[0],'Workload changes');
 """
     subprocess.run(['node', '-e', compare + pr + checks], check=True, capture_output=True, text=True)
+
+
+def test_gzip_sequence_fingerprints(tmp_path):
+    import gzip
+
+    seq = tmp_path / 'seq.json'
+    compressed = tmp_path / 'seq.json.gz'
+    db = tmp_path / 'coll.yaml'
+    payload = b'{"elements": {}, "element_names": []}\n'
+    seq.write_bytes(payload)
+    compressed.write_bytes(gzip.compress(payload, mtime=0))
+    db.write_text('nemitt_x: 3.5e-6\nnemitt_y: 3.5e-6\n')
+    assert input_hashes(seq, db) == input_hashes(compressed, db)
+    assert lhc_input_hashes(seq, db) == lhc_input_hashes(compressed, db)
