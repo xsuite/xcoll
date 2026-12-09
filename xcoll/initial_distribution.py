@@ -103,7 +103,7 @@ def generate_pencil_on_collimator(line, name, num_particles, *, side='+-', penci
             assert part.start_tracking_at_element == part_min.start_tracking_at_element
             return part
 
-    pencil, p_pencil, transverse_norm, p_transverse_norm, is_converging, at_element = \
+    pencil, p_pencil, transverse_norm, p_transverse_norm, match_at_exit, match_at_element = \
                     _generate_4D_pencil_one_jaw(line, name, num_particles, plane, side,
                                                 impact_parameter, pencil_spread, twiss, **kwargs)
 
@@ -112,22 +112,23 @@ def generate_pencil_on_collimator(line, name, num_particles, *, side='+-', penci
         part = line.build_particles(
                 x=pencil, px=p_pencil, y_norm=transverse_norm, py_norm=p_transverse_norm,
                 zeta=zeta, delta=delta, nemitt_x=coll.reference_optics.nemitt_x, nemitt_y=coll.reference_optics.nemitt_y,
-                at_element=at_element, _capacity=_capacity, _context=coll._buffer.context,
+                at_element=match_at_element, _capacity=_capacity, _context=coll._buffer.context,
                 **kwargs)
     else:
         part = line.build_particles(
                 x_norm=transverse_norm, px_norm=p_transverse_norm, y=pencil, py=p_pencil,
                 zeta=zeta, delta=delta, nemitt_x=coll.reference_optics.nemitt_x, nemitt_y=coll.reference_optics.nemitt_y,
-                at_element=at_element, _capacity=_capacity, _context=coll._buffer.context,
+                at_element=match_at_element, _capacity=_capacity, _context=coll._buffer.context,
                 **kwargs)
 
     part._init_random_number_generator()
 
-    if not is_converging:
+    if match_at_exit:
         dri = xt.Drift(length=-coll.length)
         dri.track(part)
-        part.start_tracking_at_element -= 1
-        part.at_element -= 1
+        entrance_index = line.element_names.index(name)
+        part.start_tracking_at_element = entrance_index
+        part.at_element -= match_at_element - entrance_index
 
     return part
 
@@ -201,12 +202,14 @@ def _generate_4D_pencil_one_jaw(line, name, num_particles, plane, side, impact_p
         # pencil at front of jaw
         sigma = beam_sizes.rows[name:f'{name}>>1'][f'sigma_{plane}'][0]
         tw_at_s = twiss.rows[name]
-        at_element = name
+        match_at_element = line.element_names.index(name)
     else:
         # pencil at back of jaw
         sigma = beam_sizes.rows[name:f'{name}>>1'][f'sigma_{plane}'][1]
         tw_at_s = twiss.rows[f'{name}>>1']
-        at_element = line.element_names[line.element_names.index(name)+1]
+        # Xpart interprets string element names as regular expressions. Use the
+        # index here, since a following drift can have a name such as ||drift_1.
+        match_at_element = line.element_names.index(name) + 1
 
     dr_sigmas = pencil_spread/sigma
 
@@ -214,14 +217,14 @@ def _generate_4D_pencil_one_jaw(line, name, num_particles, plane, side, impact_p
     pencil, p_pencil = xp.generate_2D_pencil_with_absolute_cut(
                         num_particles, plane=plane, absolute_cut=pencil_pos, line=line,
                         dr_sigmas=dr_sigmas, nemitt_x=coll.reference_optics.nemitt_x, nemitt_y=coll.reference_optics.nemitt_y,
-                        at_element=at_element, side=side, twiss=tw_at_s, **kwargs
+                        at_element=match_at_element, side=side, twiss=tw_at_s, **kwargs
                        )
 
     # Other plane: generate gaussian distribution in normalized coordinates
     transverse_norm   = np.random.normal(size=num_particles)
     p_transverse_norm = np.random.normal(size=num_particles)
 
-    return pencil, p_pencil, transverse_norm, p_transverse_norm, is_converging, at_element
+    return pencil, p_pencil, transverse_norm, p_transverse_norm, not is_converging, match_at_element
 
 
 def _generate_longitudinal_dist(line, num_particles, sigma_z, longitudinal):
