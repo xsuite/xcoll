@@ -36,8 +36,7 @@ includes `psutil`). If `psutil` is unavailable, profiling is automatically
 disabled without affecting the tests. It measures the worker process's
 resident set size (RSS) across fixture setup,
 test execution and fixture teardown, and adds sortable columns to the HTML
-report. The terminal summary ranks peak increases and retained increases and
-shows the peak memory per worker.
+report. The terminal summary ranks peak increases and retained increases.
 
 ```sh
 pytest -n 12 --memory=10 --memory-min=50

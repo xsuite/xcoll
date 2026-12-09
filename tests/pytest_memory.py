@@ -141,7 +141,6 @@ class _MemoryPlugin:
         self.collect = collect
         self.trimmer = trimmer
         self.results = {}
-        self.worker_peaks = {}
 
     @pytest.hookimpl(hookwrapper=True, tryfirst=True)
     def pytest_runtest_protocol(self, item, nextitem):
@@ -181,9 +180,7 @@ class _MemoryPlugin:
         memory = getattr(report, 'xcoll_memory', None)
         if memory is None:
             return
-        worker = getattr(report, 'worker_id', 'master')
         self.results[report.nodeid] = memory
-        self.worker_peaks[worker] = max(self.worker_peaks.get(worker, 0), memory['peak'])
 
     def pytest_terminal_summary(self, terminalreporter):
         if not self.results:
@@ -201,9 +198,6 @@ class _MemoryPlugin:
                 terminalreporter.write_line(
                     f'{mem[key] / _MIB:+9.1f}  '
                     f'(peak {mem["peak"] / _MIB:8.1f})  {nodeid}')
-        terminalreporter.write_sep('=', 'peak memory per worker (MiB)')
-        for worker, peak in sorted(self.worker_peaks.items()):
-            terminalreporter.write_line(f'{peak / _MIB:9.1f}  {worker}')
 
     @pytest.hookimpl(optionalhook=True)
     def pytest_html_results_table_header(self, cells):

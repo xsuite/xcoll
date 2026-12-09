@@ -32,7 +32,12 @@ def test_memory_report():
                              xcoll_memory=dict(initial=100, peak=300, final=50,
                                                increase=200, retained=-50))
     plugin.pytest_runtest_logreport(report)
-    assert plugin.worker_peaks == {'gw2': 300}
+    assert plugin.results == {'test_example': report.xcoll_memory}
+    headings = []
+    terminal = SimpleNamespace(write_sep=lambda sep, heading: headings.append(heading),
+                               write_line=lambda line: None)
+    plugin.pytest_terminal_summary(terminal)
+    assert headings == ['largest memory increases (MiB)']
     # A call report from another process does not carry the teardown data.
     call_report = SimpleNamespace(nodeid='test_example', when='call')
     headers, cells, details = [], [], []
