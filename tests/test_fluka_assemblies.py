@@ -84,7 +84,7 @@ def test_prototype_with_files():
         f.write("ASSIGNMA    AC150GPH  PRO_Jawl\n")
     new_pro1.file = "pro_body.txt"
     new_pro2.file = "pro_body.txt"
-    Path("pro_body.txt").unlink()
+    FsPath("pro_body.txt").unlink()
     assert new_pro1.file.exists()
     assert new_pro1.exists()
     assert new_pro2.file.exists()
@@ -193,7 +193,7 @@ def test_assembly_with_files():
         f.write("PROTO_B    5 +PROTO_B\n")
         f.write("ASSIGNMA    AC150GPH  PROTO_B\n")
     new_pro_jaw.file = "pro_body.txt"
-    Path("pro_body.txt").unlink()
+    FsPath("pro_body.txt").unlink()
     new_pro_tank = xc.FlukaPrototype(fedb_series='test', fedb_tag='PROTO_T')
     with open("pro_body.txt", "w") as f:
         f.write("RPP PROTO_T  -28 28 -28 28 -65 65\n")
@@ -203,7 +203,7 @@ def test_assembly_with_files():
         f.write("ASSIGNMA    VACUUM  PROTO_T\n")
         f.write("ASSIGNMA    VACUUM  PROTO_I\n")
     new_pro_tank.file = "pro_body.txt"
-    Path("pro_body.txt").unlink()
+    FsPath("pro_body.txt").unlink()
 
     # Create assemblies
     new_assm1 = xc.FlukaAssembly(fedb_series='test', fedb_tag='ASSM1')
@@ -230,7 +230,7 @@ def test_assembly_with_files():
         f.write("ROT-DEFI             0.0         0.0         0.0         0.0         0.0         0.0 JAW_POS\n")
         f.write("ROT-DEFI           300.0         0.0       180.0         0.0         0.0         0.0 JAW_NEG\n")
     new_assm1.file = "assembly.txt"
-    Path("assembly.txt").unlink()
+    FsPath("assembly.txt").unlink()
     new_assm2 = xc.FlukaAssembly(fedb_series='test', fedb_tag='ASSM2')
     with open("assembly.txt", "w") as f:
         f.write("PROTOTYPE       PROTO_T\n")
@@ -255,7 +255,7 @@ def test_assembly_with_files():
         f.write("ROT-DEFI             0.0         0.0         0.0         0.0         0.0         0.0 JAW_POS\n")
         f.write("ROT-DEFI           300.0         0.0       180.0         0.0         0.0         0.0 JAW_NEG\n")
     new_assm2.file = "assembly.txt"
-    Path("assembly.txt").unlink()
+    FsPath("assembly.txt").unlink()
 
     assert new_assm1.file.exists()
     assert new_assm2.file.exists()

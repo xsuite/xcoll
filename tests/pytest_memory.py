@@ -5,6 +5,7 @@
 
 """Per-test worker RSS profiling, including fixture setup and teardown."""
 
+import gc
 import math
 import sys
 from threading import Event, Thread
@@ -23,6 +24,31 @@ def _high_water_rss():
         rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         return rss if sys.platform == 'darwin' else rss * 1024
     return 0
+
+
+def _native_memory_trimmer(platform):
+    """Return a best-effort allocator cleanup function, if supported."""
+    if platform != 'darwin' and not platform.startswith('linux'):
+        return None
+    import ctypes
+
+    try:
+        if platform == 'darwin':
+            libc = ctypes.CDLL('/usr/lib/libSystem.B.dylib')
+            relief = libc.malloc_zone_pressure_relief
+            relief.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+            relief.restype = ctypes.c_size_t
+            # NULL selects all malloc zones; zero requests maximal relief.
+            return lambda: relief(None, 0)
+        # Look up the glibc extension in the process's existing C library.
+        # Other Linux allocators/libcs need not expose malloc_trim.
+        libc = ctypes.CDLL(None)
+        trim = libc.malloc_trim
+        trim.argtypes = [ctypes.c_size_t]
+        trim.restype = ctypes.c_int
+        return lambda: trim(0)
+    except (OSError, AttributeError):
+        return None
 
 
 class _MemorySampler:
@@ -64,6 +90,11 @@ def pytest_addoption(parser):
                     help='Minimum memory increase or retained memory to report in the summary.')
     group.addoption('--memory-interval', type=float, default=0.02, metavar='SECONDS',
                     help='Memory sampling interval per worker (default: 0.02 s).')
+    group.addoption('--memory-gc', action='store_true',
+                    help='Run full Python garbage collection after each test, outside its timings.')
+    group.addoption('--memory-trim', action='store_true',
+                    help='Run garbage collection and request native allocator memory release '
+                         'after each test, outside its timings.')
     group.addoption('--no-memory', action='store_true',
                     help='Disable memory profiling and its report columns.')
 
@@ -83,22 +114,32 @@ def pytest_configure(config):
     except ImportError:
         config._xcoll_memory_unavailable = True
         return
-    config.pluginmanager.register(_MemoryPlugin(psutil.Process(), interval, count, minimum),
-                                  'xcoll-memory-profiler')
+    trim_requested = config.getoption('--memory-trim')
+    collect = config.getoption('--memory-gc') or trim_requested
+    trimmer = _native_memory_trimmer(sys.platform) if trim_requested else None
+    if trim_requested and trimmer is None:
+        config._xcoll_memory_trim_unavailable = True
+    config.pluginmanager.register(
+        _MemoryPlugin(psutil.Process(), interval, count, minimum,
+                      collect=collect, trimmer=trimmer), 'xcoll-memory-profiler')
 
 
 def pytest_report_header(config):
     if getattr(config, '_xcoll_memory_unavailable', False):
         return 'Memory profiling disabled: psutil is not installed or could not be imported.'
+    if getattr(config, '_xcoll_memory_trim_unavailable', False):
+        return 'Native memory cleanup unavailable; using Python garbage collection only.'
 
 
 class _MemoryPlugin:
-    def __init__(self, process, interval, count, minimum):
+    def __init__(self, process, interval, count, minimum, *, collect=False, trimmer=None):
         self.process = process
         self.interval = interval
         self.count = count
         self.minimum = minimum * _MIB
         self.sampler = None
+        self.collect = collect
+        self.trimmer = trimmer
         self.results = {}
         self.worker_peaks = {}
 
@@ -123,6 +164,17 @@ class _MemoryPlugin:
             # custom attributes consisting of JSON-compatible values.
             report.xcoll_memory = self.sampler.stop()
             self.sampler = None
+            # The teardown CallInfo has already been timed and its report
+            # constructed. Stop sampling before cleanup so neither its time
+            # nor its temporary allocations enter the test's measurements.
+            # Do this before logreport so xdist and HTML receive the results.
+            if self.collect:
+                gc.collect()
+                if self.trimmer is not None:
+                    self.trimmer()
+                memory = report.xcoll_memory
+                memory['after_cleanup'] = self.process.memory_info().rss
+                memory['recovered'] = memory['final'] - memory['after_cleanup']
 
     @pytest.hookimpl(tryfirst=True)
     def pytest_runtest_logreport(self, report):
@@ -178,6 +230,10 @@ class _MemoryPlugin:
                         f'final {memory["final"] / _MIB:.1f}, '
                         f'increase {memory["increase"] / _MIB:+.1f}, '
                         f'retained {memory["retained"] / _MIB:+.1f}\n')
+            if 'after_cleanup' in memory:
+                data.append(f'After memory cleanup (MiB): '
+                            f'{memory["after_cleanup"] / _MIB:.1f}, '
+                            f'recovered {memory["recovered"] / _MIB:+.1f}\n')
 
 
 def _html_cell(key, value):

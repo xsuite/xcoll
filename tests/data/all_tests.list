@@ -1031,6 +1031,13 @@ test_pytest_memory.py::test_memory_sampler[300-200]
 test_pytest_memory.py::test_memory_sampler[500-500]
 test_pytest_memory.py::test_memory_report
 test_pytest_memory.py::test_memory_without_psutil
+test_pytest_memory.py::test_memory_cleanup[off]
+test_pytest_memory.py::test_memory_cleanup[gc]
+test_pytest_memory.py::test_memory_cleanup[trim]
+test_pytest_memory.py::test_native_memory_trimmer[linux]
+test_pytest_memory.py::test_native_memory_trimmer[macos]
+test_pytest_memory.py::test_native_memory_trimmer_unavailable
+test_pytest_memory.py::test_memory_trim_fallback
 test_rf_sweep.py::test_rf_sweep[DP pos LHC-ContextCpu]
 test_rf_sweep.py::test_rf_sweep[DP pos LHC-ContextCpu:auto]
 test_rf_sweep.py::test_rf_sweep[DP neg LHC-ContextCpu]

@@ -57,3 +57,23 @@ contributes to the current test's peak. Short allocations below a previous
 lifetime peak can still be missed, especially if the sampler cannot run while
 native code holds the GIL. Shared/session fixture setup and teardown are
 attributed to the tests that trigger them. Retained memory is not proof of a leak.
+
+Optional cleanup between tests:
+
+```sh
+pytest -n 12 --memory-gc
+pytest -n 12 --memory-trim
+```
+
+`--memory-gc` forces a full Python garbage collection. `--memory-trim`
+implies garbage collection and also requests native allocator cleanup
+(`malloc_trim(0)` on glibc/Linux or `malloc_zone_pressure_relief` on macOS).
+If the native API is unavailable, it falls back to garbage collection alone.
+Both options are off by default and inactive with `--no-memory` or without
+`psutil`. Cleanup runs after the teardown report has been timed and after
+memory sampling has stopped. The reported test durations and memory metrics
+exclude the cleanup itself; total wall-clock time and subsequent test
+performance can still change. Expanded HTML details show memory after cleanup
+and memory recovered (final RSS minus RSS after cleanup). Neither operation
+guarantees that all unused memory is released, and live objects and caches
+are not forcibly freed.
