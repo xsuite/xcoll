@@ -1,11 +1,17 @@
+# copyright ############################### #
+# This file is part of the Xcoll package.   #
+# Copyright (c) CERN, 2026.                 #
+# ######################################### #
+
 import io
 import json
 import warnings
 
 import numpy as np
 import pytest
-import xobjects as xo
+
 import xcoll as xc
+import xobjects as xo
 
 
 @pytest.mark.parametrize('cls', [xc.BlackAbsorber, xc.BlackCrystal])
