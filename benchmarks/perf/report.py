@@ -17,6 +17,8 @@ import argparse
 import hashlib
 import json
 import math
+import subprocess
+from warnings import warn
 from collections import defaultdict
 from pathlib import Path
 
@@ -173,6 +175,27 @@ def read_pr_records(paths):
     return sorted(records, key=lambda r: (r['datetime'], r['run_id'], r['attempt']))
 
 
+def add_pr_titles(records):
+    """Enrich dashboard records from GitHub, without changing saved history."""
+    numbers = sorted({r['pr'] for r in records})
+    titles = {}
+    for number in numbers:
+        try:
+            result = subprocess.run(
+                ['gh', 'api', f'repos/xsuite/xcoll/pulls/{number}', '--jq', '.title'],
+                check=True, capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError) as err:
+            warn(f'Could not fetch title for PR #{number}: {err}', stacklevel=2)
+            # A missing gh executable cannot be fixed by retrying other PRs.
+            if isinstance(err, FileNotFoundError):
+                break
+        else:
+            title = result.stdout.strip()
+            if title:
+                titles[number] = title
+    return [{**record, 'title': titles.get(record['pr'], '')} for record in records]
+
+
 def local_comparison_runs(paths, config):
     """Compare two local JSON runs without modifying their saved data.
 
@@ -200,7 +223,7 @@ def local_comparison_runs(paths, config):
 
 
 def create_dashboard(paths, output, config=None, *, online=False, pr_runs=None,
-                     local_compare=False):
+                     local_compare=False, fetch_pr_titles=False):
     config = config or load_config()
     runs = (local_comparison_runs(paths, config) if local_compare
             else read_runs(paths, config=config, online=online))
@@ -211,7 +234,10 @@ def create_dashboard(paths, output, config=None, *, online=False, pr_runs=None,
     # values such as '</script>' in benchmark extra_info closing the script.
     serialized = json.dumps(runs, ensure_ascii=True, separators=(',', ':')).replace('<', '\\u003c')
     html = template.replace('/*__BENCHMARK_DATA__*/null', serialized)
-    pr_data = json.dumps(read_pr_records(pr_runs), ensure_ascii=True,
+    pr_records = read_pr_records(pr_runs)
+    if fetch_pr_titles:
+        pr_records = add_pr_titles(pr_records)
+    pr_data = json.dumps(pr_records, ensure_ascii=True,
                          separators=(',', ':')).replace('<', '\\u003c')
     html = html.replace('/*__PR_DATA__*/null', pr_data)
     if '/*__BENCHMARK_DATA__*/null' in html or '/*__PR_DATA__*/null' in html:
@@ -231,6 +257,8 @@ def main(argv=None):
     p.add_argument('--config', type=Path)
     p.add_argument('--online', action='store_true', help='Group scheduled CERN profiles per UTC day and software configuration')
     p.add_argument('--pr-runs', type=Path, help='Optional permanent PR comparison directory')
+    p.add_argument('--fetch-pr-titles', action='store_true',
+                   help='Look up current PR titles using the authenticated GitHub CLI')
     a = p.parse_args(argv)
     try:
         saved = a.results.resolve()
@@ -245,7 +273,7 @@ def main(argv=None):
         pair = len(a.paths) == 2 and not a.online
         output = create_dashboard(paths, a.output, load_config(a.config),
                                   online=a.online, pr_runs=a.pr_runs,
-                                  local_compare=pair)
+                                  local_compare=pair, fetch_pr_titles=a.fetch_pr_titles)
     except (FileNotFoundError, ValueError) as err:
         p.error(str(err))
     print(f'Dashboard: {output}')

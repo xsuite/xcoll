@@ -419,7 +419,10 @@ function fillPRs(){
  const select=$('prNumber'),old=select.value;
  const numbers=unique(prRuns.map(r=>r.pr)).sort((a,b)=>b-a);
  select.replaceChildren();
- for(const n of numbers)option(select,String(n),`#${n} · ${prRuns.filter(r=>r.pr===n).length} run(s)`);
+ for(const n of numbers){
+  const records=prRuns.filter(r=>r.pr===n),title=records.find(r=>r.title)?.title;
+  option(select,String(n),`#${n}${title?' · '+title:''} · ${records.length} run(s)`);
+ }
  if(numbers.includes(Number(old)))select.value=old;
  if(!numbers.length)option(select,'','No published PR runs');
  select.disabled=!numbers.length;

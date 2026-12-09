@@ -45,6 +45,25 @@ def test_read_empty_and_saved_pr_history(tmp_path):
     assert records[0]['pr'] == 241
 
 
+def test_add_pr_titles(monkeypatch):
+    calls = []
+
+    def gh(args, **kwargs):
+        calls.append(args)
+        if args[2].endswith('/242'):
+            raise report.subprocess.CalledProcessError(1, args)
+        return report.subprocess.CompletedProcess(args, 0, 'Fix <jaw> geometry\n')
+
+    monkeypatch.setattr(report.subprocess, 'run', gh)
+    records = [sample(), sample(), {**sample(), 'pr': 242}]
+    with pytest.warns(UserWarning, match='PR #242'):
+        enriched = report.add_pr_titles(records)
+    assert len(calls) == 2
+    assert [r['title'] for r in enriched] == ['Fix <jaw> geometry',
+                                               'Fix <jaw> geometry', '']
+    assert all('title' not in r for r in records)
+
+
 def test_dashboard_contains_pr_tab_and_sanitises_records(tmp_path):
     saved = sample()
     saved['rows'][0]['name'] = '</script><script>alert(1)</script>'
