@@ -13,7 +13,7 @@ from ..interaction_record import InteractionRecord
 from ..general import _pkg_root
 from ..headers.particle_states import particle_states_src
 from ..optics import (_select_optics_rows, _empty_reference_optics,
-                      _validate_reference_emittance, _UNSET)
+                      _validate_reference_emittance, _normalized_emittance, _UNSET)
 
 
 OPEN_JAW = 3
@@ -751,7 +751,10 @@ class BaseCollimator(BaseBlock):
         full line Twiss table (with `name`). ``gemitt_x`` and ``gemitt_y``
         are geometric alternatives to ``nemitt_x`` and ``nemitt_y``, converted
         using ``beta_gamma_rel`` (explicit or from the optics metadata).
-        Provide only one form per plane.
+        Provide only one form per plane. Only normalised emittances are stored:
+        when assigning optics at a new energy without new emittances, the
+        emittances in the supplied optics (or the stored normalised values if
+        absent) take precedence, not the previous geometric emittances.
         """
         if reference_optics is not None:
             if twiss is not None or twiss_upstream is not None or twiss_downstream is not None:
@@ -772,9 +775,10 @@ class BaseCollimator(BaseBlock):
             if 'beta_gamma_rel' not in metadata:
                 raise ValueError("Need to provide `beta_gamma_rel`.")
             beta_gamma_rel = optics['beta_gamma_rel']
-        from ..optics import _normalized_emittance
-        nemitt_x = _normalized_emittance(nemitt_x, gemitt_x, beta_gamma_rel, 'x')
-        nemitt_y = _normalized_emittance(nemitt_y, gemitt_y, beta_gamma_rel, 'y')
+        if gemitt_x is not None:
+            nemitt_x = _normalized_emittance(nemitt_x, gemitt_x, beta_gamma_rel, 'x')
+        if gemitt_y is not None:
+            nemitt_y = _normalized_emittance(nemitt_y, gemitt_y, beta_gamma_rel, 'y')
         if nemitt_x is None and 'nemitt_x' in metadata:
             nemitt_x = optics['nemitt_x']
         if nemitt_y is None and 'nemitt_y' in metadata:
@@ -806,18 +810,19 @@ class BaseCollimator(BaseBlock):
         Omitted planes are unchanged; None clears a plane. No line or Twiss
         calculation is needed. Without optics rows only metadata is updated.
         """
-        from ..optics import _normalized_emittance
-        ref = self.reference_optics
-        for plane, nemitt, gemitt in (('x', nemitt_x, gemitt_x),
-                                     ('y', nemitt_y, gemitt_y)):
-            if gemitt is not _UNSET and nemitt is not _UNSET:
-                raise ValueError(f'Cannot provide both nemitt_{plane} and gemitt_{plane}.')
-        if gemitt_x is not _UNSET:
-            nemitt_x = _normalized_emittance(None, gemitt_x, ref.beta_gamma_rel, 'x')
-        if gemitt_y is not _UNSET:
-            nemitt_y = _normalized_emittance(None, gemitt_y, ref.beta_gamma_rel, 'y')
+        if gemitt_x is not _UNSET or gemitt_y is not _UNSET:
+            if gemitt_x is not _UNSET and nemitt_x is not _UNSET:
+                raise ValueError('Cannot provide both nemitt_x and gemitt_x.')
+            if gemitt_y is not _UNSET and nemitt_y is not _UNSET:
+                raise ValueError('Cannot provide both nemitt_y and gemitt_y.')
+            bg = self.reference_optics.beta_gamma_rel
+            if gemitt_x is not _UNSET:
+                nemitt_x = _normalized_emittance(None, gemitt_x, bg, 'x')
+            if gemitt_y is not _UNSET:
+                nemitt_y = _normalized_emittance(None, gemitt_y, bg, 'y')
         if nemitt_x is _UNSET and nemitt_y is _UNSET:
             return
+        ref = self.reference_optics
         ex = ref.nemitt_x if nemitt_x is _UNSET else _validate_reference_emittance(nemitt_x, 'x')
         ey = ref.nemitt_y if nemitt_y is _UNSET else _validate_reference_emittance(nemitt_y, 'y')
         ref._set_metadata(nemitt_x=ex, nemitt_y=ey)

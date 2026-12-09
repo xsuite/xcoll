@@ -122,6 +122,12 @@ def _empty_reference_optics():
                                  index='position')
 
 
+def _validate_positive_real(value, field):
+    if not isinstance(value, Real) or not np.isfinite(value) or value <= 0:
+        raise ValueError(f"The field `{field}` should be finite and positive, but got {value}.")
+    return float(value)
+
+
 def _validate_reference_emittance(value, plane):
     if value is None:
         return None
@@ -296,13 +302,11 @@ def _combine_reference_optics(named_tables):
 
 
 def _normalized_emittance(nemitt, gemitt, beta_gamma_rel, plane):
-    """Resolve an optional reference emittance in normalized units."""
-    if nemitt is not None and gemitt is not None:
+    """Convert a geometric input; callers validate unchanged normalised inputs."""
+    if gemitt is None:
+        return nemitt
+    if nemitt is not None:
         raise ValueError(f'Cannot provide both nemitt_{plane} and gemitt_{plane}.')
-    if gemitt is not None:
-        if (beta_gamma_rel is None or not np.isfinite(beta_gamma_rel)
-                or beta_gamma_rel <= 0):
-            raise ValueError('Geometric emittances require a finite positive beta_gamma_rel.')
-        gemitt = _validate_reference_emittance(gemitt, plane)
-        nemitt = gemitt * beta_gamma_rel
-    return _validate_reference_emittance(nemitt, plane)
+    bg = _validate_positive_real(beta_gamma_rel, 'beta_gamma_rel')
+    gemitt = _validate_positive_real(gemitt, f'gemitt_{plane}')
+    return _validate_reference_emittance(gemitt * bg, plane)

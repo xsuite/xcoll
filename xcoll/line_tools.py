@@ -12,7 +12,7 @@ import xtrack as xt
 
 from .beam_elements import (element_classes, collimator_classes, block_classes,
                             crystal_classes)
-from .optics import _UNSET, _validate_reference_emittance
+from .optics import _UNSET, _validate_reference_emittance, _normalized_emittance
 
 
 def _iterable(obj):
@@ -700,11 +700,15 @@ class XcollCollimatorAPI(XcollLineAccessor):
         ``beta_gamma_rel``. Explicit None clears either form.
         Omitted planes remain unchanged; an explicit None clears a plane.
         """
-        from .optics import _normalized_emittance
-        for plane, nemitt, gemitt in (('x', nemitt_x, gemitt_x),
-                                     ('y', nemitt_y, gemitt_y)):
-            if gemitt is not _UNSET and nemitt is not _UNSET:
-                raise ValueError(f'Cannot provide both nemitt_{plane} and gemitt_{plane}.')
+        if gemitt_x is not _UNSET and nemitt_x is not _UNSET:
+            raise ValueError('Cannot provide both nemitt_x and gemitt_x.')
+        if gemitt_y is not _UNSET and nemitt_y is not _UNSET:
+            raise ValueError('Cannot provide both nemitt_y and gemitt_y.')
+        # Clearing a plane needs no reference-energy metadata.
+        if gemitt_x is None:
+            nemitt_x, gemitt_x = None, _UNSET
+        if gemitt_y is None:
+            nemitt_y, gemitt_y = None, _UNSET
         if (nemitt_x is _UNSET and nemitt_y is _UNSET
                 and gemitt_x is _UNSET and gemitt_y is _UNSET):
             return
@@ -720,6 +724,11 @@ class XcollCollimatorAPI(XcollLineAccessor):
             nemitt_x = _validate_reference_emittance(nemitt_x, 'x')
         if nemitt_y is not _UNSET:
             nemitt_y = _validate_reference_emittance(nemitt_y, 'y')
+        if gemitt_x is _UNSET and gemitt_y is _UNSET:
+            for coll in collimators:
+                coll.set_reference_emittance(nemitt_x=nemitt_x, nemitt_y=nemitt_y)
+            return
+        # Preflight all conversions before modifying any collimator.
         emittances = []
         for coll in collimators:
             bg = coll.reference_optics.beta_gamma_rel
@@ -742,6 +751,9 @@ class XcollCollimatorAPI(XcollLineAccessor):
         its metadata is used unless explicit emittances are provided.
         Geometric ``gemitt_x``/``gemitt_y`` are accepted in place of the
         corresponding normalized emittances, using the optics reference energy.
+        Only normalised values are stored. Reassigning optics at a new energy
+        without explicit emittances uses the new table's emittances or retains
+        the previously stored normalised ones.
         """
         if reference_optics is not None and (twiss is not None or positions is not None):
             raise ValueError("Provide either reference_optics or twiss/positions.")
