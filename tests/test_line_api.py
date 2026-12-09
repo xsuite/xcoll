@@ -222,16 +222,16 @@ def test_optics_api_and_element_methods(make_line, monkeypatch):
         standalone_crystal.assign_optics(twiss=optics, beta_gamma_rel=1.,
                                          nemitt_x=2.5e-6, nemitt_y=3.5e-6)
         standalone_crystal.align_to_beam_divergence()
-        assert standalone_crystal.tilt == pytest.approx(
+        assert standalone_crystal.tilt_rad == pytest.approx(
             standalone_crystal.divergence * standalone_crystal.gap, abs=5.1e-11)
 
         crystal.gap = 6.
         api.align_to_beam_divergence(names='crystal')
         expected_tilt = crystal.divergence * crystal.gap
-        assert crystal.tilt == pytest.approx(expected_tilt, abs=5.1e-11)
-        crystal.tilt = 0.
+        assert crystal.tilt_rad == pytest.approx(expected_tilt, abs=5.1e-11)
+        crystal.tilt_rad = 0.
         api.align_to_beam_divergence()
-        assert crystal.tilt == pytest.approx(expected_tilt, abs=5.1e-11)
+        assert crystal.tilt_rad == pytest.approx(expected_tilt, abs=5.1e-11)
         assert len(twiss_calls) == 1
         # Extra interior positions are supported, and do not change jaw/gap.
         jaw = coll.jaw

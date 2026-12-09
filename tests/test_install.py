@@ -172,7 +172,7 @@ def test_install_single_existing_marker(beam, aper, test_context):
     assert not isinstance(line[name], xc.BlackAbsorber)
     tt = line.get_table()
     pos_centre = tt['s', name] + line[name].length/2
-    coll = xc.BlackAbsorber(length=0.6, angle=127.5, _context=test_context)
+    coll = xc.BlackAbsorber(length=0.6, angle_rad=np.deg2rad(127.5), _context=test_context)
     line.xcoll.collimators.install(name, coll, apertures=aperture, need_apertures=need_apertures)
     assert np.isclose(line[name].length, 0.6)
     assert np.isclose(pos_centre - line[name].length/2,
@@ -208,7 +208,7 @@ def test_install_single_existing_marker(beam, aper, test_context):
             break
     tt = line.get_table()
     pos_centre = tt['s', name] + line[name].length/2
-    coll = xc.EverestCollimator(length=0.6, angle=90, _context=test_context,
+    coll = xc.EverestCollimator(length=0.6, angle_rad=np.deg2rad(90), _context=test_context,
                                 material=xc.materials.MolybdenumGraphite)
     line.xcoll.collimators.install(name, coll, apertures=aperture, need_apertures=need_apertures)
     assert np.isclose(line[name].length, 0.6)
@@ -238,7 +238,7 @@ def test_install_single_no_marker(beam, test_context):
     # Test absorber
     name = 'test_absorber'
     assert name not in line.element_names
-    coll = xc.BlackAbsorber(length=1.738, angle=127.5, _context=test_context)
+    coll = xc.BlackAbsorber(length=1.738, angle_rad=np.deg2rad(127.5), _context=test_context)
     line.xcoll.collimators.install(name, coll, at=12.4, need_apertures=True,
                              apertures=xt.LimitEllipse(0.4, 0.4))
     assert name in line.element_names

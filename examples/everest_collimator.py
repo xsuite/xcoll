@@ -33,8 +33,8 @@ line = env[f'lhcb{beam}']
 
 # Install primary collimators
 TCPH = xc.EverestCollimator(length=0.6, gap=5, material=xc.materials.MolybdenumGraphite, emittance=3.5e-6)
-TCPV = xc.EverestCollimator(length=0.6, gap=5, material=xc.materials.MolybdenumGraphite, angle=90, emittance=3.5e-6)
-TCPS = xc.EverestCollimator(length=0.6, gap=5, material=xc.materials.CarbonFibreComposite, angle=127.5, emittance=3.5e-6)
+TCPV = xc.EverestCollimator(length=0.6, gap=5, material=xc.materials.MolybdenumGraphite, angle_deg=90, emittance=3.5e-6)
+TCPS = xc.EverestCollimator(length=0.6, gap=5, material=xc.materials.CarbonFibreComposite, angle_deg=127.5, emittance=3.5e-6)
 line.xcoll.collimators.install(['tcp.c6l7.b1', 'tcp.d6l7.b1', 'tcp.b6l7.b1'], [TCPH, TCPV, TCPS], need_apertures=False)
 
 
@@ -101,7 +101,7 @@ plt.show()
 # We only track one turn, because otherwise betatron
 # oscillations would make the cut profile symmetric anyway.
 
-line['tcp.c6l7.b1'].angle = 15
+line['tcp.c6l7.b1'].angle_deg = 15
 line.xcoll.collimators.open()
 line['tcp.c6l7.b1'].gap = [4, -7]
 

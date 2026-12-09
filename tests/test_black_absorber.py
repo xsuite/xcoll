@@ -143,7 +143,7 @@ def _make_absorber(angle=0, tilts=[0,0], _context=None):
         _context = xo.ContextCpu()
     jaws = [0.05 + 0.01*np.random.normal(), -0.05 + 0.001*np.random.normal()]
     L = 0.873 + 0.1*np.random.normal()
-    coll = xc.BlackAbsorber(length=L, angle=angle, jaw=jaws, tilt=tilts, _context=_context)
+    coll = xc.BlackAbsorber(length=L, angle_deg=angle, jaw=jaws, tilt_rad=tilts, _context=_context)
     return coll.jaw_LU, coll.jaw_RU, coll.jaw_LD, coll.jaw_RD, coll.jaw_s_LU, coll.jaw_s_RU, coll.jaw_s_LD, coll.jaw_s_RD, L, coll
 
 
@@ -192,7 +192,7 @@ def test_black_crystal(test_context, side, sign_R):
             jaw = sign*0.13
             width = 0.2
             height = 0.5
-            coll = xc.BlackCrystal(length=length, bending_radius=R, jaw=jaw, width=width, height=height, side=side, tilt=np.deg2rad(tilt), _context=test_context)
+            coll = xc.BlackCrystal(length=length, bending_radius=R, jaw=jaw, width=width, height=height, side=side, tilt_rad=np.deg2rad(tilt), _context=test_context)
             part = part_init.copy()
             coll.track(part)
             dri.track(part)
