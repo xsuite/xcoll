@@ -84,7 +84,11 @@ A few things to keep in mind:
 
 ### Defining compatibility and physics checks
 
-`metrics.toml` is the project-specific configuration. The `comparison.workload_fields` list defines which entries in `extra_info` describe the workload (number of particles, turns, geometry, seeds, protocol, etc.). An explicit `extra_info['workload']` dictionary can also be used. Two measurements are compatible if their workload dictionaries match; for timing we additionally require the same recorded machine identity.
+`metrics.toml` is the project-specific configuration. The `comparison.workload_fields` list defines which entries in `extra_info` describe the workload (number of particles, turns, geometry, seeds, protocol, etc.). An explicit `extra_info['workload']` dictionary can also be used. For like-for-like timing comparisons we additionally require the same recorded machine identity.
+
+For input fingerprints, keep both `<input>_sha256` (raw file provenance) and `<input>_semantic_sha256` (canonical input content). When both semantic hashes exist, they determine equivalence; otherwise use the raw hashes. `comparison.raw_hash_aliases` records explicitly reviewed equivalent historical raw fingerprints. Unknown different raw hashes remain incompatible. Xcoll's `input_hashes.py` parses the LHC inputs independently of the loaders under test, preserving list order and normalising the legacy emittance spelling.
+
+A paired PR or explicit same-machine set comparison shows valid timing ratios even when workloads differ. These are marked as informational (†) and excluded from like-for-like slowdown/speed-up counts. Automatic history references still require equivalent workloads. Physics checks remain `INCOMPATIBLE` for genuinely different inputs, and list the changed fields.
 
 The `[observables.*]` sections define which physical quantities to compare and their tolerances. For instance:
 
@@ -155,7 +159,7 @@ For FLUKA the machine needs a working installation (including system `tree` and 
 
 For PRs targeting main, we run the PR base revision first, then the PR merge commit on the **same** GitHub-hosted machine, in separate environments with shared dependency constraints and fresh kernels. This gives a direct performance comparison, unlike comparing to the CERN VM. The job summary and artefact contain timing changes and physics comparisons against both the paired main result and the scheduled CPU reference. New commits cancel older runs; draft PRs and `release/` PRs are skipped. Benchmark failures fail the job, while physics comparison flags are informational.
 
-Successful paired comparisons are also saved under `pr-runs/<PR number>/` on `benchmark-results` and shown in the **Pull Requests** tab of the online dashboard. Select a PR and a workflow run to inspect its saved comparison, including the workload parameters and physical observables. The results are frozen as measured: revisiting an old PR does not compare it again against today's physics baseline. The PR runner remains read-only; a separate, trusted `workflow_run` publisher validates the artefact, writes the compact record, and updates the website. The raw timing samples remain available only in the 90-day Actions artefact.
+Successful paired comparisons are also saved under `pr-runs/<PR number>/` on `benchmark-results` and shown in the **Pull Requests** tab of the online dashboard. Open and closed/merged PRs are grouped separately, with unknown status retained if GitHub metadata is unavailable. Select a PR and a workflow run to inspect its saved comparison, including the workload parameters and physical observables. The results are frozen as measured: revisiting an old PR does not compare it again against today's physics baseline. The dashboard can recover previously suppressed timing ratios from the saved medians without changing the record or its physics checks. PR states are refreshed on dashboard deployment. The PR runner remains read-only; a separate, trusted `workflow_run` publisher validates the artefact, writes the compact record, and updates the website. The raw timing samples remain available only in the 90-day Actions artefact.
 
 ### What is stored, and what is the baseline?
 

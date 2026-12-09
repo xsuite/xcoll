@@ -38,7 +38,7 @@ import xcoll as xc
 #     exact_drift = True
 #     if xc.fluka.engine.is_running():
 #         xc.fluka.engine.stop(clean=True)
-#     coll = xc.FlukaCollimator(length=length, jaw=jaw, angle=angle, tilt=tilt,  assembly=assembly)
+#     coll = xc.FlukaCollimator(length=length, jaw=jaw, angle_rad=np.deg2rad(angle), tilt_rad=tilt,  assembly=assembly)
 #     impacts = xc.InteractionRecord(names=[coll.name], elements=[coll])
 
 #     xc.fluka.engine.particle_ref = particle_ref

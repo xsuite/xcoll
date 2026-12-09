@@ -34,12 +34,12 @@ def generate_pencil_on_collimator(line, name, num_particles, *, side='+-', penci
             element_type='Fluka.*|Geant4.*')) > 0:
         _capacity = 5*num_particles
 
-    # Define the plane
-    angle = coll.angle
-    if abs(np.mod(angle-90,180)-90) < 1e-6:
+    # Define the plane (angles and tolerance in radians)
+    angle = coll.angle_rad
+    if abs(np.mod(angle-np.pi/2, np.pi)-np.pi/2) < np.deg2rad(1e-6):
         plane = 'x'
         transv_plane = 'y'
-    elif abs(np.mod(angle,180)-90) < 1e-6:
+    elif abs(np.mod(angle, np.pi)-np.pi/2) < np.deg2rad(1e-6):
         plane = 'y'
         transv_plane = 'x'
     else:
@@ -194,7 +194,7 @@ def _generate_4D_pencil_one_jaw(line, name, num_particles, plane, side, impact_p
             pencil_pos = coll.jaw_U + impact_parameter
         else:
             betatron_angle = coll.gap_L * divergence
-            is_converging = coll.tilt_L + tolerance_tilt >= betatron_angle
+            is_converging = coll.tilt_L_rad + tolerance_tilt >= betatron_angle
             print(f"Left jaw of collimator {name} is {'con' if is_converging else 'di'}verging.")
             if is_converging:
                 pencil_pos = coll.jaw_LU + impact_parameter
@@ -207,7 +207,7 @@ def _generate_4D_pencil_one_jaw(line, name, num_particles, plane, side, impact_p
             pencil_pos = coll.jaw_U - impact_parameter
         else:
             betatron_angle = coll.gap_R * divergence
-            is_converging = coll.tilt_R - tolerance_tilt <= betatron_angle
+            is_converging = coll.tilt_R_rad - tolerance_tilt <= betatron_angle
             print(f"Right jaw of collimator {name} is {'con' if is_converging else 'di'}verging.")
             if is_converging:
                 pencil_pos = coll.jaw_RU - impact_parameter

@@ -17,6 +17,42 @@ from .beam_elements import (BlackAbsorber, BlackCrystal, EverestCollimator, Ever
                             FlukaCollimator, Geant4Collimator, Geant4CollimatorTip, collimator_classes)
 
 
+def _normalise_angular_fields(dct):
+    # Permanent file-format compatibility: the legacy `angle` field ALWAYS
+    # means degrees, and the legacy `tilt` field ALWAYS means radians,
+    # independently of the Python element API. Keep this after API removal.
+    # Keep the in-memory database mapping in degrees for existing clients in
+    # 0.13.2; new serialisations use angle_deg and tilt_rad.
+    for name, canonical_unit in [('angle', 'deg'), ('tilt', 'rad')]:
+        keys = [key for key in (name, name + '_deg', name + '_rad') if key in dct]
+        if len(keys) > 1:
+            raise ValueError(f"Use only one of `{name}`, `{name}_deg` or `{name}_rad`.")
+        if not keys or keys[0] == name:
+            continue
+        key = keys[0]
+        value = dct.pop(key)
+        if value is not None and not key.endswith('_' + canonical_unit):
+            converter = np.rad2deg if canonical_unit == 'deg' else np.deg2rad
+            value = converter(value)
+            value = value.tolist() if isinstance(value, np.ndarray) else float(value)
+        dct[name] = value
+    if 'overwritten_keys' in dct:
+        dct['overwritten_keys'] = [key.removesuffix('_deg').removesuffix('_rad')
+                                   if key in ('angle_deg', 'angle_rad', 'tilt_deg', 'tilt_rad')
+                                   else key for key in dct['overwritten_keys']]
+
+
+def _serialise_angular_fields(dct):
+    # Write explicit units without changing the live legacy database mapping.
+    # Keep this separate from the legacy-file reader above.
+    dct = dct.copy()
+    if 'angle' in dct:
+        dct['angle_deg'] = dct.pop('angle')
+    if 'tilt' in dct:
+        dct['tilt_rad'] = dct.pop('tilt')
+    return dct
+
+
 def _initialise_None(dct):
     fields = {'gap': None, 'angle': 0, 'offset': 0, 'parking': 1, 'jaw': None, 'family': None}
     fields.update({'overwritten_keys': [], 'side': 'both', 'material': None, 'stage': None, 'assembly': None})
@@ -95,6 +131,9 @@ class CollimatorDatabase:
         coll = _dict_keys_to_lower(coll)
         fam  = _dict_keys_to_lower(fam)
 
+        for settings in fam.values():
+            _normalise_angular_fields(settings)
+
         # The dictionary can be a CollimatorDatabase for a single beam (beam=None)
         # or for both beams (beam='b1' or beam='b2)
         coll = _get_coll_dct_by_beam(coll, beam)
@@ -103,6 +142,7 @@ class CollimatorDatabase:
         crystals = []
         for thiscoll, settings in coll.items():
             settings = {k.lower(): v for k,v in settings.items()}
+            _normalise_angular_fields(settings)
             if 'family' in settings.keys() and settings['family'] is not None \
             and isinstance(settings['family'], str):
                 settings['family'] = settings['family'].lower()
@@ -189,7 +229,18 @@ class CollimatorDatabase:
             families = {}
 
             # We loop over family names to get the name tag ('anchor') of each family
+            def resolve_angular_overrides(settings, full_settings):
+                for name in ('angle', 'tilt'):
+                    aliases = (name, name + '_deg', name + '_rad')
+                    explicit = [key.lower() for key in full_settings.keys()
+                                if key.lower() in aliases and full_settings._unmerged_contains(key)]
+                    if len(explicit) == 1:
+                        for alias in aliases:
+                            if alias != explicit[0]:
+                                settings.pop(alias, None)
+
             for fam, full_fam in zip(dct['families'], full_dct[famkey]):
+                resolve_angular_overrides(fam, full_fam)
                 if full_fam.anchor.value is None:
                     raise ValueError("Missing name tag / anchor in "
                                    + "CollimatorDatabase['families']!")
@@ -202,6 +253,7 @@ class CollimatorDatabase:
             coll_dct = _get_coll_dct_by_beam(dct['collimators'], beam)
             full_coll_dct = _get_coll_dct_by_beam(full_dct[collkey], beam)
             for coll, full_coll in zip(coll_dct.values(), full_coll_dct.values()):
+                resolve_angular_overrides(coll, full_coll)
                 if not isinstance(coll['gap'], (int,float)):
                     coll['gap'] = None
                 if 'family' in coll.keys():
@@ -217,6 +269,13 @@ class CollimatorDatabase:
                     overwritten_keys = [key.lower() for key in full_coll.keys()
                                         if full_coll._unmerged_contains(key)
                                         and key.lower() in families[coll['family']].keys()]
+                    for name in ('angle', 'tilt'):
+                        aliases = (name, name + '_deg', name + '_rad')
+                        if (any(key.lower() in aliases and full_coll._unmerged_contains(key)
+                                for key in full_coll.keys())
+                                and any(key in families[coll['family']] for key in aliases)
+                                and not any(key in overwritten_keys for key in aliases)):
+                            overwritten_keys.append(name)
                     if len(overwritten_keys) > 0:
                         coll['overwritten_keys'] = overwritten_keys
                 else:
@@ -432,10 +491,12 @@ class CollimatorDatabase:
                     else:
                         colls[coll][kk] = vv
         return {
-            'families': self._family_dict,
+            'families': {name: _serialise_angular_fields(vals)
+                         for name, vals in self._family_dict.items()},
             'nemitt_x': self.nemitt_x,
             'nemitt_y': self.nemitt_y,
-            'collimators': colls
+            'collimators': {name: _serialise_angular_fields(vals)
+                            for name, vals in colls.items()}
         }
 
 
@@ -508,6 +569,10 @@ class CollimatorDatabase:
             print(f"Installing {name:20} as {cls.__name__}")
         prop_dict = {kk: vv for kk, vv in self[name].items() \
                      if kk in cls._xofields or kk in cls._store_in_to_dict}
+        # The historical database key is in degrees; do not use the deprecated
+        # element property or reinterpret an existing database.
+        prop_dict['angle_deg'] = self[name]['angle']
+        prop_dict['tilt_rad'] = self[name]['tilt']
         prop_dict['name'] = name
         prop_dict.update(kwargs)
         el = cls(**prop_dict)

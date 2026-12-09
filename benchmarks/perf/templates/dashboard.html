@@ -121,7 +121,7 @@
 <div class="table-scroll"><table><thead><tr><th>Benchmark</th><th>Latest median</th><th>vs reference</th><th>vs first</th><th>Physics</th><th>Runs</th><th>Revision</th></tr></thead><tbody id="tableBody"></tbody></table></div></section></div>
 </div>
 <div id="comparePanel" hidden>
-<section class="panel"><div class="panel-header"><div><h2>Compare two sets of measurements</h2><p>Choose a baseline and a candidate. Each side picks the latest measurement per benchmark matching its filters. Only identical workloads on the same machine are compared directly.</p></div></div>
+<section class="panel"><div class="panel-header"><div><h2>Compare two sets of measurements</h2><p>Choose a baseline and a candidate. Each side picks the latest measurement per benchmark matching its filters. Same-machine timing ratios are shown even when workloads differ; only equivalent workloads count towards regressions.</p></div></div>
 <div class="compare-controls"><div class="compare-side"><h3>Baseline</h3><label>Branch<select id="baseBranch"></select></label><label>Revision<select id="baseRevision"></select></label><label>From<input id="baseFrom" type="date"></label><label>To<input id="baseTo" type="date"></label></div>
 <div class="compare-side"><h3>Candidate</h3><label>Branch<select id="candBranch"></select></label><label>Revision<select id="candRevision"></select></label><label>From<input id="candFrom" type="date"></label><label>To<input id="candTo" type="date"></label></div></div></section>
 <div class="summary" style="margin-top:17px" id="compareSummary"></div>
@@ -136,7 +136,7 @@
 <div id="prRevisionNotice" class="pr-revision-notice" hidden></div>
 <div class="pr-overview-grid" id="prSummary"></div></section>
 <section class="panel" id="prPhysicsPanel"><div class="panel-header"><div><h2>Everest reference validation</h2><p id="prPhysicsMeta"></p></div></div><div id="prPhysicsResults" style="padding:14px 20px 20px"></div></section>
-<section class="panel" id="prBenchmarkPanel"><div class="panel-header"><div><h2>Changes relative to tested base</h2><p>Positive percentages mean slower PR performance. Each engine retains its own paired measurements. Select a row for workload and physics details.</p><p id="prBenchmarkMeta"></p></div><label class="control">Filter<input id="prFilter" type="search" placeholder="Filter benchmarks…"></label></div>
+<section class="panel" id="prBenchmarkPanel"><div class="panel-header"><div><h2>Changes relative to tested base</h2><p>Positive percentages mean slower PR performance. † indicates a changed workload; these ratios are informational, not like-for-like regressions. Each engine retains its own paired measurements. Select a row for workload and physics details.</p><p id="prBenchmarkMeta"></p></div><label class="control">Filter<input id="prFilter" type="search" placeholder="Filter benchmarks…"></label></div>
 <div id="prBars" style="padding:14px 20px"></div>
 <div class="table-scroll"><table><thead><tr><th>Engine</th><th>Benchmark</th><th>Base median</th><th>PR median</th><th>Change</th><th>Timing</th><th>Physics vs main</th><th>Physics vs scheduled</th></tr></thead><tbody id="prTable"></tbody></table></div></section>
 </div>
@@ -155,7 +155,21 @@ const dateOnly=r=>String(r.datetime||'').slice(0,10);
 const secs=s=>Number.isFinite(s)?s<1e-3?(s*1e6).toFixed(1)+' µs':s<1?(s*1e3).toFixed(2)+' ms':s.toFixed(3)+' s':'—';
 const pct=(oldV,newV)=>oldV>0?100*(newV/oldV-1):NaN;
 const fmtPct=v=>Number.isFinite(v)?(v>0?'+':'')+v.toFixed(1)+'%':'—';
-const sig=e=>JSON.stringify(e.signature||{});
+// Signatures have already had reviewed raw-hash aliases applied by report.py.
+function workloadDifferences(a,b){
+ const keys=new Set([...Object.keys(a),...Object.keys(b)]),differences=[];
+ const canonical=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
+ for(const key of [...keys].sort()){
+  if(key.endsWith('_semantic_sha256')&&keys.has(key.replace(/_semantic_sha256$/,'_sha256')))continue;
+  let field=key;
+  if(key.endsWith('_sha256')&&!key.endsWith('_semantic_sha256')){
+   const semantic=key.replace(/_sha256$/,'_semantic_sha256');
+   if(a[semantic]!=null&&b[semantic]!=null)field=semantic;
+  }
+  if(canonical(a[field])!==canonical(b[field]))differences.push(`${field}: ${canonical(a[field])??'<missing>'} → ${canonical(b[field])??'<missing>'}`);
+ }
+ return differences;
+}
 const nameShort=name=>String(name).split('::').at(-1);
 function elem(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=String(text);if(cls)e.className=cls;return e;}
 function option(select,value,label){const o=elem('option',label);o.value=value;select.append(o);}
@@ -167,7 +181,7 @@ function bench(r,name){return r.entries.find(e=>e.name===name)||null;}
 function psFor(name,rr){return rr.flatMap(r=>{const e=bench(r,name);return e?[{run:r,e}]:[];});}
 function matchName(e,q){q=q.trim().toLowerCase();return !q||e.name.toLowerCase().includes(q)||e.group.toLowerCase().includes(q);}
 function allNames(rr,q=''){return unique(rr.flatMap(r=>r.entries.filter(e=>matchName(e,q)).map(e=>e.name))).sort();}
-function compatible(a,b){return !!a&&!!b&&a.run.machine===b.run.machine&&sig(a.e)===sig(b.e);}
+function compatible(a,b){return !!a&&!!b&&a.run.machine===b.run.machine&&!workloadDifferences(a.e.signature||{},b.e.signature||{}).length;}
 // References for scheduled/manual history use all earlier records, not the date filter.
 // A merged daily column may contain measurements taken at different times.
 function pointTime(p){return p.e.datetime||p.run.datetime;}
@@ -366,7 +380,29 @@ function renderHistory(){const rr=historyRuns(),names=allNames(rr,$('search').va
 function fillRevision(side){const branch=$(side+'Branch').value,choice=$(side+'Revision'),old=choice.value;choice.replaceChildren();option(choice,'__latest__','Latest available per benchmark');const relevant=runs.filter(r=>branch==='__all__'||r.branch===branch);let shas=unique(relevant.flatMap(r=>(r.components||[]).map(c=>c.sha)));if(!shas.length)shas=unique(relevant.map(r=>r.sha));shas.forEach(sha=>option(choice,sha,short(sha)));choice.value=shas.includes(old)?old:'__latest__';}
 function setRuns(side){const branch=$(side+'Branch').value,revision=$(side+'Revision').value,min=$(side+'From').value,max=$(side+'To').value;return runs.filter(r=>(branch==='__all__'||r.branch===branch)&&(!min||dateOnly(r)>=min)&&(!max||dateOnly(r)<=max)).flatMap(r=>r.entries.filter(e=>revision==='__latest__'||e.sha===revision||r.sha===revision||r.components?.some(c=>c.sha===revision)&&r.components.length===1).map(e=>({run:r,e})));}
 function latestPerName(points){const m=new Map();for(const p of points)m.set(p.e.name,p);return m;}
-function compareSets(){const left=latestPerName(setRuns('base')),right=latestPerName(setRuns('cand')),names=unique([...left.keys(),...right.keys()]).filter(n=>n.toLowerCase().includes($('compareSearch').value.trim().toLowerCase())).sort();const rows=names.map(name=>{const a=left.get(name),b=right.get(name),same=compatible(a,b),delta=same?pct(a.e.median,b.e.median):NaN;return{name,a,b,same,delta};});rows.sort((a,b)=>{if(Number.isFinite(a.delta)&&Number.isFinite(b.delta))return b.delta-a.delta;if(Number.isFinite(a.delta))return-1;if(Number.isFinite(b.delta))return 1;return a.name.localeCompare(b.name);});const summary=$('compareSummary');summary.replaceChildren();for(const [label,value]of [['Cases',rows.length],['Comparable',rows.filter(r=>r.same).length],['Slowdowns ≥10%',rows.filter(r=>r.delta>=10).length],['Speed-ups ≥10%',rows.filter(r=>r.delta<=-10).length]]){const card=elem('div',undefined,'metric panel');card.append(elem('strong',value),elem('span',label));summary.append(card);}const tbody=$('compareTable');tbody.replaceChildren();for(const r of rows){const tr=elem('tr');const n=elem('td',undefined,'name');n.append(elem('strong',r.name));tr.append(n);tr.append(elem('td',r.a?secs(r.a.e.median):'—','mono'),elem('td',r.b?secs(r.b.e.median):'—','mono'));const change=elem('td',fmtPct(r.delta),'mono '+(r.delta>3?'positive':r.delta< -3?'negative':''));tr.append(change);const reason=!r.a?'New in candidate':!r.b?'Missing from candidate':r.a.run.machine!==r.b.run.machine?'Different machines':sig(r.a.e)!==sig(r.b.e)?'Different workloads':'Comparable';tr.append(elem('td',reason,'mini'));const stat=elem('td');if(r.b)stat.append(physicsCell(r.b.e,true));else stat.textContent='—';tr.append(stat);tr.append(elem('td',r.b?labelMachine(r.b.run):r.a?labelMachine(r.a.run):'—','mini'));tbody.append(tr);}}
+function compareSets(){
+ const left=latestPerName(setRuns('base')),right=latestPerName(setRuns('cand'));
+ const names=unique([...left.keys(),...right.keys()]).filter(n=>n.toLowerCase().includes($('compareSearch').value.trim().toLowerCase())).sort();
+ const rows=names.map(name=>{
+  const a=left.get(name),b=right.get(name),sameMachine=!!a&&!!b&&a.run.machine===b.run.machine;
+  const differences=a&&b?workloadDifferences(a.e.signature||{},b.e.signature||{}):[];
+  const same=sameMachine&&!differences.length,delta=sameMachine?pct(a.e.median,b.e.median):NaN;
+  return {name,a,b,same,delta,differences};
+ });
+ rows.sort((a,b)=>{if(Number.isFinite(a.delta)&&Number.isFinite(b.delta))return b.delta-a.delta;if(Number.isFinite(a.delta))return-1;if(Number.isFinite(b.delta))return 1;return a.name.localeCompare(b.name);});
+ const summary=$('compareSummary');summary.replaceChildren();
+ for(const [label,value]of [['Cases',rows.length],['Comparable',rows.filter(r=>r.same).length],['Slowdowns ≥10%',rows.filter(r=>r.same&&r.delta>=10).length],['Speed-ups ≥10%',rows.filter(r=>r.same&&r.delta<=-10).length]]){const card=elem('div',undefined,'metric panel');card.append(elem('strong',value),elem('span',label));summary.append(card);}
+ const tbody=$('compareTable');tbody.replaceChildren();
+ for(const r of rows){
+  const tr=elem('tr'),n=elem('td',undefined,'name');n.append(elem('strong',r.name));tr.append(n);
+  tr.append(elem('td',r.a?secs(r.a.e.median):'—','mono'),elem('td',r.b?secs(r.b.e.median):'—','mono'));
+  const qualified=Number.isFinite(r.delta)&&!r.same;
+  const change=elem('td',fmtPct(r.delta)+(qualified?' †':''),'mono '+(r.same?(r.delta>3?'positive':r.delta< -3?'negative':''):'quiet'));tr.append(change);
+  const reason=!r.a?'New in candidate':!r.b?'Missing from candidate':r.a.run.machine!==r.b.run.machine?'Different machines':r.differences.length?'Different workloads (†)':'Comparable';
+  const status=elem('td',reason,'mini');status.title=r.differences.join('\n');change.title=status.title;tr.append(status);
+  const stat=elem('td');if(r.b)stat.append(physicsCell(r.b.e,true));else stat.textContent='—';tr.append(stat);tr.append(elem('td',r.b?labelMachine(r.b.run):r.a?labelMachine(r.a.run):'—','mini'));tbody.append(tr);
+ }
+}
 function prRunKey(r){return r?`${r.run_id}-${r.attempt}`:'';}
 function prRunLabel(r){return r.kind==='physics'?'Everest physics':({fluka:'FLUKA',geant4:'Geant4'}[r.profile]||'CPU');}
 function samePRRevision(a,b){return !!a&&!!b&&a.pr===b.pr&&a.head_sha===b.head_sha&&a.base_sha===b.base_sha&&a.candidate_sha===b.candidate_sha;}
@@ -405,21 +441,39 @@ function physicsPROverview(r){
  const status=complete?['All passed','good']:failed?['Physics failures','bad']:r.conclusion==='failure'&&notRun===0&&skipped===0?['Workflow failed','bad']:['Incomplete','warn'];
  return {passed,failed,skipped,notRun,status};
 }
+function qualifiedPRTiming(row){return row.timing_status==='Incompatible workload';}
 function benchmarkPROverview(r){
- const rows=r.rows,comparable=rows.filter(x=>Number.isFinite(x.delta));
+ const rows=r.rows,comparable=rows.filter(x=>Number.isFinite(x.delta)&&!qualifiedPRTiming(x));
+ const qualified=rows.filter(x=>Number.isFinite(x.delta)&&qualifiedPRTiming(x)).length;
  const slow=comparable.filter(x=>x.delta>=10).length,fast=comparable.filter(x=>x.delta<=-10).length;
  const flags=rows.filter(x=>x.pair?.status==='CHANGED'||x.scheduled?.status==='CHANGED').length;
  const unverified=rows.filter(x=>!['OK','CHANGED'].includes(x.pair?.status)).length;
  const worst=comparable.filter(x=>x.delta>0).reduce((a,b)=>!a||b.delta>a.delta?b:a,null);
  const best=comparable.filter(x=>x.delta<0).reduce((a,b)=>!a||b.delta<a.delta?b:a,null);
- const status=flags?['Physics flags','warn']:slow?[`${slow} slowdown${slow===1?'':'s'} ≥10%`,'warn']:!rows.length||comparable.length!==rows.length?['Incomplete timing comparison','warn']:['No slowdowns ≥10%','good'];
- return {comparable:comparable.length,slow,fast,flags,unverified,worst,best,status};
+ const status=flags?['Physics flags','warn']:slow?[`${slow} slowdown${slow===1?'':'s'} ≥10%`,'warn']:qualified?['Workload changes','warn']:!rows.length||comparable.length!==rows.length?['Incomplete timing comparison','warn']:['No slowdowns ≥10%','good'];
+ return {comparable:comparable.length,qualified,slow,fast,flags,unverified,worst,best,status};
+}
+function prStateGroups(records){
+ const grouped={open:[],closed:[],unknown:[]};
+ const numbers=[...new Set(records.map(r=>r.pr))].sort((a,b)=>b-a);
+ for(const n of numbers){
+  const runs=records.filter(r=>r.pr===n),state=runs.find(r=>r.pr_state)?.pr_state;
+  grouped[state==='open'?'open':['merged','closed'].includes(state)?'closed':'unknown'].push({n,runs,state});
+ }
+ return grouped;
 }
 function fillPRs(){
- const select=$('prNumber'),old=select.value;
- const numbers=unique(prRuns.map(r=>r.pr)).sort((a,b)=>b-a);
+ const select=$('prNumber'),old=select.value,groups=prStateGroups(prRuns);
  select.replaceChildren();
- for(const n of numbers)option(select,String(n),`#${n} · ${prRuns.filter(r=>r.pr===n).length} run(s)`);
+ for(const [key,label] of [['open','Open pull requests'],['closed','Closed / merged pull requests'],['unknown','State unavailable']]){
+  if(!groups[key].length)continue;
+  const group=elem('optgroup');group.label=label;select.append(group);
+  for(const {n,runs,state} of groups[key]){
+   const title=runs.find(r=>r.title)?.title;
+   option(group,String(n),`#${n}${title?' · '+title:''}${state==='merged'?' · merged':state==='closed'?' · closed':''} · ${runs.length} run(s)`);
+  }
+ }
+ const numbers=prRuns.map(r=>r.pr);
  if(numbers.includes(Number(old)))select.value=old;
  if(!numbers.length)option(select,'','No published PR runs');
  select.disabled=!numbers.length;
@@ -484,6 +538,7 @@ function renderPROverview(physics,benchmark){
   const metrics=[['Comparable',`${s.comparable}/${benchmark.rows.length}`],['Slowdowns ≥10%',s.slow,s.slow?'positive':''],['Speed-ups ≥10%',s.fast,s.fast?'negative':''],['Physics flags',s.flags,s.flags?'positive':''],['Largest slowdown',s.worst?fmtPct(s.worst.delta):'—',s.worst?'positive':'',s.worst?`${s.worst.engine} · ${nameShort(s.worst.name)}`:undefined],['Largest speed-up',s.best?fmtPct(s.best.delta):'—',s.best?'negative':'',s.best?`${s.best.engine} · ${nameShort(s.best.name)}`:undefined]];
   const available=benchmark.components.map(prRunLabel),missing=PR_ENGINES.filter(x=>!available.includes(x));
   const notes=[`Included: ${benchmark.components.map(x=>prRunLabel(x)+' ('+x.rows.length+')').join(', ')}.`+(missing.length?` Not published for this revision: ${missing.join(', ')}.`:''),`${s.unverified} paired physics comparison(s) without a verified result. Flags include paired and scheduled comparisons.`];
+  if(s.qualified)notes.push(`${s.qualified} timing ratio(s) with changed workloads (†), excluded from slowdown/speed-up counts.`);
   summary.append(prOverviewCard('Benchmarks',benchmark,s.status,metrics,notes));
  }else summary.append(prOverviewCard('Benchmarks',null,['No run',''],[]));
 }
@@ -522,19 +577,22 @@ function renderPRBenchmarks(r=selectedPRRun('prRun')){
  for(const row of sorted.slice(0,30)){
   if(!Number.isFinite(row.delta))continue;
   const line=elem('div',undefined,'pr-bar-row');line.style.cssText='display:grid;grid-template-columns:minmax(160px,1fr) 3fr 75px;gap:12px;align-items:center;margin-bottom:7px;font-size:11px';
-  const name=elem('div',row.engine+' · '+nameShort(row.name));name.title=row.engine+' · '+row.name;
+  const qualified=qualifiedPRTiming(row);
+  const name=elem('div',row.engine+' · '+nameShort(row.name)+(qualified?' †':''));name.title=[row.engine+' · '+row.name,row.timing_status,...(row.workload_differences||[])].join('\n');
   const slot=elem('div');slot.style.cssText='position:relative;background:#f4f6fa;height:13px;border-radius:3px';
   const center=elem('div');center.style.cssText='position:absolute;left:50%;top:0;height:100%;border-left:1px solid #8c9bb0';slot.append(center);
   const bar=elem('div');const extent=50*Math.abs(row.delta)/max;
-  bar.style.cssText=`position:absolute;top:1px;height:11px;border-radius:3px;left:${row.delta<0?50-extent:50}%;width:${extent}%;background:${row.delta<0?'#65b5a5':'#e4a28b'}`;
-  slot.append(bar);line.append(name,slot,elem('div',fmtPct(row.delta),'mono'));bars.append(line);
+  bar.style.cssText=`position:absolute;top:1px;height:11px;border-radius:3px;left:${row.delta<0?50-extent:50}%;width:${extent}%;background:${qualified?'repeating-linear-gradient(135deg,#a9b3c2 0 3px,#dce3ec 3px 6px)':row.delta<0?'#65b5a5':'#e4a28b'}`;
+  slot.append(bar);line.append(name,slot,elem('div',fmtPct(row.delta)+(qualified?' †':''),'mono'));bars.append(line);
  }
- if(!comparable.length)bars.append(elem('div','No comparable timing measurements match the filter.','empty'));
+ if(!comparable.length)bars.append(elem('div','No timing measurements match the filter.','empty'));
  for(const row of sorted){
-  const tr=elem('tr',undefined,'clickable');
+  const tr=elem('tr',undefined,'clickable'),qualified=qualifiedPRTiming(row);
+  const timing=elem('td',row.timing_status+(qualified?' (†)':''),'mini');
+  timing.title=(row.workload_differences||[]).join('\n');
   tr.append(elem('td',row.engine,'mini'),elem('td',row.name,'name'),elem('td',secs(row.base),'mono'),elem('td',secs(row.candidate),'mono'),
-    elem('td',fmtPct(row.delta),'mono '+(row.delta>3?'positive':row.delta< -3?'negative':'')),
-    elem('td',row.timing_status,'mini'),elem('td',row.pair?.status||'NOT_CHECKED','mini'),
+    elem('td',fmtPct(row.delta)+(qualified&&Number.isFinite(row.delta)?' †':''),'mono '+(qualified?'quiet':row.delta>3?'positive':row.delta< -3?'negative':'')),
+    timing,elem('td',row.pair?.status||'NOT_CHECKED','mini'),
     elem('td',row.scheduled?.status||'NOT_CHECKED','mini'));
   tr.onclick=()=>{
    const sibling=tr.nextElementSibling;
@@ -542,6 +600,7 @@ function renderPRBenchmarks(r=selectedPRRun('prRun')){
    const detail=elem('tr',undefined,'pr-expand'),td=elem('td');td.colSpan=8;
    const pre=elem('pre',JSON.stringify({source:{engine:row.engine,run_id:row.sourceRun,attempt:row.sourceAttempt,machine:row.sourceMachine},main:{median:row.base,stddev:row.base_stddev,workload:row.base_workload,observables:row.base_observables},
     candidate:{median:row.candidate,stddev:row.candidate_stddev,workload:row.candidate_workload,observables:row.candidate_observables},
+    workload_differences:row.workload_differences,saved_timing_status:row.saved_timing_status,
     physics_vs_main:row.pair,physics_vs_scheduled:row.scheduled},null,2));
    pre.style.cssText='white-space:pre-wrap;word-break:break-word;font-size:11px;line-height:1.5;max-height:380px;overflow:auto';
    td.append(pre);detail.append(td);tr.after(detail);

@@ -5,6 +5,8 @@
 
 import json
 import time
+from math import degrees, radians
+from warnings import warn
 
 import xobjects as xo
 
@@ -40,7 +42,8 @@ class FlukaPrototype:
         return self
 
     def __init__(self, fedb_series=None, fedb_tag=None, container=None, *,
-                 angle=0, side=None, width=None, height=None, length=None,
+                 angle_rad=None, angle_deg=None, angle=None,
+                 side=None, width=None, height=None, length=None,
                  tip_thickness=None, tip_material=None,
                  material=None, info=None, extra_commands=None,
                  is_crystal=False, bending_radius=None,
@@ -48,6 +51,17 @@ class FlukaPrototype:
                  is_broken=False, _force_init=False, **kwargs):
         if getattr(self, "_initialized", False) and not _force_init:
             return
+        if sum(val is not None for val in (angle_rad, angle_deg, angle)) > 1:
+            raise ValueError("Use only one of `angle_rad` or `angle_deg`.")
+        if angle is not None:
+            warn("`angle` is deprecated and will be removed in a future release. "
+                 "For FLUKA prototypes and assemblies it still uses radians. "
+                 "Use `angle_rad` or `angle_deg` instead.", FutureWarning, stacklevel=2)
+            angle_rad = angle
+        elif angle_deg is not None:
+            angle_rad = radians(angle_deg)
+        elif angle_rad is None:
+            angle_rad = 0
         self._idx = None
         self._type = self.__class__.__name__[5:].lower()
         self._file_is_valid = None
@@ -93,7 +107,7 @@ class FlukaPrototype:
             BaseCollimator.side.fset(self, side)  # This will overwrite the side in the FlukaCollimator
         else:
             self._side = None
-        self._angle = angle        # This will adapt the transformation used in the LineBuilder
+        self._angle = angle_rad    # This will adapt the transformation used in the LineBuilder
         self._length = length      # This will adapt the Drift used in pre-tracking (length_front, length_back)
         self._width = width
         self._height = height
@@ -187,7 +201,7 @@ class FlukaPrototype:
             data['container'] = self.container
         if self.side is not None:
             data['side'] = self.side
-        data['angle'] = self.angle
+        data['angle_deg'] = self.angle_deg
         if self.length is not None:
             data['length'] = self.length
         if self.width is not None:
@@ -209,6 +223,12 @@ class FlukaPrototype:
 
     @classmethod
     def from_dict(cls, data):
+        # Unlike legacy collimator dictionaries, old FEDB metadata is not
+        # supported. Reimport the FEDB to obtain the explicit-unit metadata.
+        if 'angle' in data:
+            raise ValueError("Obsolete FLUKA prototype/assembly metadata: "
+                             "reimport the FEDB using the current Xcoll version.")
+        data = data.copy()
         cls = data.pop('__class__', None)
         if cls == 'FlukaPrototype':
             return FlukaPrototype(_allow_generic=True, _force_init=True, **data)
@@ -327,10 +347,22 @@ class FlukaPrototype:
         return BaseCollimator.side.fget(self)
 
     @property
-    def angle(self):
+    def angle_rad(self):
         if self._is_null:
             return None
         return self._angle
+
+    @property
+    def angle_deg(self):
+        angle_rad = self.angle_rad
+        return None if angle_rad is None else degrees(angle_rad)
+
+    @property
+    def angle(self):
+        warn("`angle` is deprecated and will be removed in a future release. "
+             "For FLUKA prototypes and assemblies it still uses radians. "
+             "Use `angle_rad` or `angle_deg` instead.", FutureWarning, stacklevel=2)
+        return self.angle_rad
 
     @property
     def length(self):

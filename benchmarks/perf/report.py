@@ -17,12 +17,15 @@ import argparse
 import hashlib
 import json
 import math
+import subprocess
+from warnings import warn
 from collections import defaultdict
 from pathlib import Path
 
 from .compare_physics import compare_documents
 from .dependencies import EXTERNAL_NAMES
-from .metrics import load_config, limits, observables, workload
+from .metrics import (load_config, limits, observables, workload,
+                      comparison_signature, workload_differences)
 from .paths import results_dir
 from . import results as result_selection
 
@@ -95,7 +98,7 @@ def read_runs(paths, config=None, *, online=False):
                 'group': b.get('group') or 'Ungrouped',
                 'median': median, 'stddev': stats.get('stddev'),
                 'rounds': stats.get('rounds'),
-                'signature': workload(b, config),
+                'signature': comparison_signature(workload(b, config), config),
                 'observables': obs, 'tolerances': limits(config, obs),
                 # Only compact physics status, never detailed particle arrays.
                 'physics': extra.get('physics_check'),
@@ -173,6 +176,59 @@ def read_pr_records(paths):
     return sorted(records, key=lambda r: (r['datetime'], r['run_id'], r['attempt']))
 
 
+def prepare_pr_records(records, config):
+    """Recover suppressed timing ratios for display, not in immutable history.
+
+    Do not rerun or relabel historical physics checks. For legacy timing rows
+    report the current workload assessment separately from the saved status.
+    """
+    prepared = []
+    for record in records:
+        if record.get('kind') == 'physics':
+            prepared.append(record)
+            continue
+        rows = []
+        for original in record['rows']:
+            row = dict(original)
+            a, b = row.get('base_workload'), row.get('candidate_workload')
+            if a is not None and b is not None:
+                row['workload_differences'] = list(workload_differences(a, b, config))
+            left, right = row.get('base'), row.get('candidate')
+            if (row.get('delta') is None and row.get('timing_status') == 'Incompatible workload'
+                    and all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                            and math.isfinite(v) and v > 0 for v in (left, right))):
+                row['saved_timing_status'] = row['timing_status']
+                row['delta'] = 100 * (right / left - 1)
+                if row.get('workload_differences') == []:
+                    row['timing_status'] = 'Equivalent workload (recovered)'
+            rows.append(row)
+        prepared.append({**record, 'rows': rows})
+    return prepared
+
+
+def add_pr_titles(records):
+    """Enrich dashboard records with current PR titles and states from GitHub."""
+    numbers = sorted({r['pr'] for r in records})
+    metadata = {}
+    for number in numbers:
+        try:
+            result = subprocess.run(
+                ['gh', 'api', f'repos/xsuite/xcoll/pulls/{number}', '--jq',
+                 '{title, state, merged}'],
+                check=True, capture_output=True, text=True, timeout=10)
+            pr = json.loads(result.stdout)
+            state = 'merged' if pr.get('merged') else pr.get('state')
+            metadata[number] = {'title': pr.get('title') or '',
+                                'pr_state': state if state in ('open', 'closed', 'merged') else 'unknown'}
+        except (OSError, subprocess.SubprocessError, ValueError) as err:
+            warn(f'Could not fetch metadata for PR #{number}: {err}', stacklevel=2)
+            # A missing gh executable cannot be fixed by retrying other PRs.
+            if isinstance(err, FileNotFoundError):
+                break
+    return [{**record, **metadata.get(record['pr'], {'title': '', 'pr_state': 'unknown'})}
+            for record in records]
+
+
 def local_comparison_runs(paths, config):
     """Compare two local JSON runs without modifying their saved data.
 
@@ -200,7 +256,7 @@ def local_comparison_runs(paths, config):
 
 
 def create_dashboard(paths, output, config=None, *, online=False, pr_runs=None,
-                     local_compare=False):
+                     local_compare=False, fetch_pr_titles=False):
     config = config or load_config()
     runs = (local_comparison_runs(paths, config) if local_compare
             else read_runs(paths, config=config, online=online))
@@ -211,7 +267,10 @@ def create_dashboard(paths, output, config=None, *, online=False, pr_runs=None,
     # values such as '</script>' in benchmark extra_info closing the script.
     serialized = json.dumps(runs, ensure_ascii=True, separators=(',', ':')).replace('<', '\\u003c')
     html = template.replace('/*__BENCHMARK_DATA__*/null', serialized)
-    pr_data = json.dumps(read_pr_records(pr_runs), ensure_ascii=True,
+    pr_records = prepare_pr_records(read_pr_records(pr_runs), config)
+    if fetch_pr_titles:
+        pr_records = add_pr_titles(pr_records)
+    pr_data = json.dumps(pr_records, ensure_ascii=True,
                          separators=(',', ':')).replace('<', '\\u003c')
     html = html.replace('/*__PR_DATA__*/null', pr_data)
     if '/*__BENCHMARK_DATA__*/null' in html or '/*__PR_DATA__*/null' in html:
@@ -231,6 +290,8 @@ def main(argv=None):
     p.add_argument('--config', type=Path)
     p.add_argument('--online', action='store_true', help='Group scheduled CERN profiles per UTC day and software configuration')
     p.add_argument('--pr-runs', type=Path, help='Optional permanent PR comparison directory')
+    p.add_argument('--fetch-pr-titles', action='store_true',
+                   help='Look up current PR titles using the authenticated GitHub CLI')
     a = p.parse_args(argv)
     try:
         saved = a.results.resolve()
@@ -245,7 +306,7 @@ def main(argv=None):
         pair = len(a.paths) == 2 and not a.online
         output = create_dashboard(paths, a.output, load_config(a.config),
                                   online=a.online, pr_runs=a.pr_runs,
-                                  local_compare=pair)
+                                  local_compare=pair, fetch_pr_titles=a.fetch_pr_titles)
     except (FileNotFoundError, ValueError) as err:
         p.error(str(err))
     print(f'Dashboard: {output}')

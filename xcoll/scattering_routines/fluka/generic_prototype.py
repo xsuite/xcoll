@@ -119,7 +119,9 @@ def _validate_kwargs(kwargs):
         kwargs['height'] = 0.25
     kwargs.pop('fedb_series', None) # fedb_series is always 'generic'
     kwargs.pop('fedb_tag', None)    # fedb_tag is always 'GENnnn'
-    kwargs['angle'] = 0             # Only horizontal assembly (angle will be provided by LineBuilder)
+    kwargs.pop('angle', None)
+    kwargs.pop('angle_deg', None)
+    kwargs['angle_rad'] = 0         # Only horizontal assembly (angle will be provided by LineBuilder)
 
 
 def _assembly_file(fedb, fedb_tag, side, **kwargs):

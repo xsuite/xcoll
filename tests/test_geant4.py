@@ -105,7 +105,7 @@ def test_reload_bdsim(test_context):
 def test_black_absorbers(test_context):
     n_part = 10_000
     _capacity = n_part*8
-    angles = [0,45,90]
+    angles = [0, np.pi/4, np.pi/2]
     angles = [0]
     jaws = np.array([0.03, -0.02])
     co = np.array([-0.01, 0.01])
@@ -118,10 +118,10 @@ def test_black_absorbers(test_context):
     ba_collimators = []
     for angle in angles:
         shift = co[0]*np.cos(angle) + co[1]*np.sin(angle)
-        g4coll = xc.Geant4Collimator(length=L, angle=angle, jaw=jaws+shift,
+        g4coll = xc.Geant4Collimator(length=L, angle_rad=angle, jaw=jaws+shift,
                                      _context=test_context, material='Beryllium')
         g4_collimators.append(g4coll)
-        bacoll = xc.BlackAbsorber(length=L, angle=angle, jaw=jaws+shift,
+        bacoll = xc.BlackAbsorber(length=L, angle_rad=angle, jaw=jaws+shift,
                                   _context=test_context)
         ba_collimators.append(bacoll)
 

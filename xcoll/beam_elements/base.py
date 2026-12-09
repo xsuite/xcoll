@@ -20,6 +20,65 @@ OPEN_JAW = 3
 OPEN_GAP = 999
 
 
+def _convert_angle(value, converter):
+    if value is None:
+        return None
+    if isinstance(value, (str, bytes)):
+        raise TypeError('An angle must be numeric.')
+    if isinstance(value, np.ndarray) and value.ndim == 0:
+        return converter(value.item())
+    if hasattr(value, '__iter__'):
+        return [_convert_angle(vv, converter) for vv in value]
+    return converter(value)
+
+
+def _warn_legacy_angular(name):
+    unit = 'degrees' if name.startswith('angle') else 'radians'
+    warn(f"`{name}` is deprecated and will be removed in a future release. "
+         f"It still uses {unit}. Use `{name}_rad` or `{name}_deg` instead.",
+         FutureWarning, stacklevel=3)
+
+
+def _deserialise_angular_kwargs(dct, *, jaw_sides=False):
+    # Permanent file-format compatibility, independent of the Python API:
+    # legacy angle keys ALWAYS mean degrees, and legacy tilt keys ALWAYS mean
+    # radians. Keep this reader after the deprecated Python names are removed.
+    # New dictionaries use angle_deg and tilt_rad. Reading old files is not deprecated.
+    dct = dct.copy()
+    suffixes = ('', '_L', '_R') if jaw_sides else ('',)
+    for quantity, unit in [('angle', 'deg'), ('tilt', 'rad')]:
+        for suffix in suffixes:
+            name = quantity + suffix
+            if name not in dct:
+                continue
+            if name + '_rad' in dct or name + '_deg' in dct:
+                raise ValueError(f"Conflicting angular units for `{name}` in element dictionary.")
+            dct[name + '_' + unit] = dct.pop(name)
+    return dct
+
+
+def _normalise_angular_kwargs(kwargs, *, jaw_sides=False):
+    # Canonical constructor keys: angle[_L/R]_rad and tilt[_L/R]_rad.
+    kwargs = kwargs.copy()
+    suffixes = ('', '_L', '_R') if jaw_sides else ('',)
+    for quantity in ('angle', 'tilt'):
+        for suffix in suffixes:
+            name = quantity + suffix
+            keys = [key for key in (name, name + '_rad', name + '_deg') if key in kwargs]
+            if len(keys) > 1:
+                raise ValueError(f"Use only one of `{name}`, `{name}_rad` or `{name}_deg`.")
+            if not keys:
+                continue
+            key = keys[0]
+            value = kwargs.pop(key)
+            if key == name:
+                _warn_legacy_angular(name)
+            if key.endswith('_deg') or (quantity == 'angle' and key == name):
+                value = _convert_angle(value, np.deg2rad)
+            kwargs[name + '_rad'] = value
+    return kwargs
+
+
 def _split_legacy_emittance(val):
     if val is None:
         return None, None
@@ -294,7 +353,7 @@ class BaseCollimator(BaseBlock):
     _noexpr_fields = {'align', 'side', 'name'}
     _skip_in_to_dict  = [*BaseBlock._skip_in_to_dict,
                          *[f for f in _xofields if f.startswith('_')]]
-    _store_in_to_dict = [*BaseBlock._store_in_to_dict, 'angle', 'jaw', 'tilt', 'gap',
+    _store_in_to_dict = [*BaseBlock._store_in_to_dict, 'angle_deg', 'jaw', 'tilt_rad', 'gap',
                          'side', 'align']
     _internal_record_class = BaseBlock._internal_record_class
     _allowed_fields_when_frozen = BaseBlock._allowed_fields_when_frozen
@@ -307,23 +366,29 @@ class BaseCollimator(BaseBlock):
         instance = super().__new__(cls)
         return instance
 
+    @classmethod
+    def from_dict(cls, dct, **kwargs):
+        dct = _deserialise_angular_kwargs(dct, jaw_sides=True)
+        return super().from_dict(dct, **kwargs)
+
     def __init__(self, **kwargs):
         to_assign = {}
         reference_emittances = None
         if '_xobject' not in kwargs:
             reference_emittances = _pop_reference_emittances(kwargs)
+            kwargs = _normalise_angular_kwargs(kwargs, jaw_sides=True)
             # Set side
             to_assign['side'] = kwargs.pop('side', 'both')
 
             # Set angle
-            if 'angle' in kwargs:
-                for key in ['angle_L', 'angle_R']:
+            if 'angle_rad' in kwargs:
+                for key in ['angle_L_rad', 'angle_R_rad']:
                     if key in kwargs:
-                        raise ValueError(f"Cannot use both `angle` and `{key}`!")
-                to_assign['angle'] = kwargs.pop('angle')
+                        raise ValueError(f"Cannot use both `angle_rad` and `{key}`!")
+                to_assign['angle_rad'] = kwargs.pop('angle_rad')
             else:
-                to_assign['angle_L'] = kwargs.pop('angle_L', 0)
-                to_assign['angle_R'] = kwargs.pop('angle_R', 0)
+                to_assign['angle_L_rad'] = kwargs.pop('angle_L_rad', 0)
+                to_assign['angle_R_rad'] = kwargs.pop('angle_R_rad', 0)
 
             # We do not allow any combination of jaw_ and gap_ attributes
             # (except when jaw=..., gap=None or jaw=None, gap=... is used, as this is how the colldb installs it)
@@ -335,7 +400,7 @@ class BaseCollimator(BaseBlock):
                     if key in kwargs:
                         raise ValueError(f"Cannot use both `jaw` and `{key}`!")
                 if hasattr(kwargs['jaw'], '__iter__') and hasattr(kwargs['jaw'][0], '__iter__'):
-                    for key in ['tilt', 'tilt_L', 'tilt_R']:
+                    for key in ['tilt_rad', 'tilt_L_rad', 'tilt_R_rad']:
                         if key in kwargs:
                             raise ValueError(f"Cannot specify jaw corners and `{key}`!")
                 to_assign['jaw'] = kwargs.pop('jaw')
@@ -346,7 +411,7 @@ class BaseCollimator(BaseBlock):
                 to_assign['jaw_L'] = kwargs.pop('jaw_L', None)
                 to_assign['jaw_R'] = kwargs.pop('jaw_R', None)
             elif 'jaw_LU' in kwargs or 'jaw_LD' in kwargs or 'jaw_RU' in kwargs or 'jaw_RD' in kwargs:
-                for key in ['tilt', 'tilt_L', 'tilt_R', 'gap', 'gap_L', 'gap_R']:
+                for key in ['tilt_rad', 'tilt_L_rad', 'tilt_R_rad', 'gap', 'gap_L', 'gap_R']:
                     if key in kwargs:
                         raise ValueError(f"Cannot use both `jaw_LU` etc with `{key}`!")
                 to_assign['jaw_LU'] = kwargs.pop('jaw_LU', None)
@@ -359,14 +424,14 @@ class BaseCollimator(BaseBlock):
             kwargs.setdefault('_jaw_RD', -OPEN_JAW)
 
             # Set tilt
-            if 'tilt' in kwargs:
-                for key in ['tilt_L', 'tilt_R']:
+            if 'tilt_rad' in kwargs:
+                for key in ['tilt_L_rad', 'tilt_R_rad']:
                     if key in kwargs:
-                        raise ValueError(f"Cannot use both `tilt` and `{key}`!")
-                to_assign['tilt'] = kwargs.pop('tilt')
-            elif 'tilt_L' in kwargs or 'tilt_R' in kwargs:
-                to_assign['tilt_L'] = kwargs.pop('tilt_L', None)
-                to_assign['tilt_R'] = kwargs.pop('tilt_R', None)
+                        raise ValueError(f"Cannot use both `tilt_rad` and `{key}`!")
+                to_assign['tilt_rad'] = kwargs.pop('tilt_rad')
+            elif 'tilt_L_rad' in kwargs or 'tilt_R_rad' in kwargs:
+                to_assign['tilt_L_rad'] = kwargs.pop('tilt_L_rad', None)
+                to_assign['tilt_R_rad'] = kwargs.pop('tilt_R_rad', None)
             kwargs.setdefault('_sin_yL', 0)
             kwargs.setdefault('_cos_yL', 1)
             kwargs.setdefault('_sin_yR', 0)
@@ -406,59 +471,114 @@ class BaseCollimator(BaseBlock):
     # =====================
 
     @property
-    def angle(self):
-        return self.angle_L if self.angle_L==self.angle_R else [self.angle_L, self.angle_R]
+    def angle_rad(self):
+        return self.angle_L_rad if self.angle_L_rad==self.angle_R_rad else [self.angle_L_rad, self.angle_R_rad]
 
-    @angle.setter
-    def angle(self, val):
+    @angle_rad.setter
+    def angle_rad(self, val):
         if not hasattr(val, '__iter__'):
-            self.angle_L = val
-            self.angle_R = val
+            self.angle_L_rad = val
+            self.angle_R_rad = val
         elif len(val) == 1:
-            self.angle_L = val[0]
-            self.angle_R = val[0]
+            self.angle_L_rad = val[0]
+            self.angle_R_rad = val[0]
         elif len(val) == 2:
-            self.angle_L = val[0]
-            self.angle_R = val[1]
+            self.angle_L_rad = val[0]
+            self.angle_R_rad = val[1]
         else:
-            raise ValueError(f"The attribute `angle` should be of the form LR or [L, R] "
+            raise ValueError(f"The attribute `angle_rad` should be of the form LR or [L, R] "
                            + f"but got {val}.")
 
     @property
-    def angle_L(self):
-        return round(np.rad2deg(np.arctan2(self._sin_zL, self._cos_zL)), 10)
+    def angle_L_rad(self):
+        return np.arctan2(self._sin_zL, self._cos_zL)
 
-    @angle_L.setter
-    def angle_L(self, angle_L):
-        self._sin_zL = np.sin(np.deg2rad(angle_L))
-        self._cos_zL = np.cos(np.deg2rad(angle_L))
-        if np.isclose(self.angle_R, angle_L):
+    @angle_L_rad.setter
+    def angle_L_rad(self, angle_L):
+        self._sin_zL = np.sin(angle_L)
+        self._cos_zL = np.cos(angle_L)
+        if np.isclose(self.angle_R_rad, angle_L, atol=np.deg2rad(1e-8)):
             self._jaws_parallel = True
             self._sin_zDiff = 0.
             self._cos_zDiff = 1.
         else:
             self._jaws_parallel = False
-            self._sin_zDiff = np.sin(np.deg2rad(self.angle_R - angle_L))
-            self._cos_zDiff = np.cos(np.deg2rad(self.angle_R - angle_L))
+            self._sin_zDiff = np.sin(self.angle_R_rad - angle_L)
+            self._cos_zDiff = np.cos(self.angle_R_rad - angle_L)
         self._apply_optics()
 
     @property
-    def angle_R(self):
-        return round(np.rad2deg(np.arctan2(self._sin_zR, self._cos_zR)), 10)
+    def angle_R_rad(self):
+        return np.arctan2(self._sin_zR, self._cos_zR)
 
-    @angle_R.setter
-    def angle_R(self, angle_R):
-        self._sin_zR = np.sin(np.deg2rad(angle_R))
-        self._cos_zR = np.cos(np.deg2rad(angle_R))
-        if np.isclose(self.angle_L, angle_R):
+    @angle_R_rad.setter
+    def angle_R_rad(self, angle_R):
+        self._sin_zR = np.sin(angle_R)
+        self._cos_zR = np.cos(angle_R)
+        if np.isclose(self.angle_L_rad, angle_R, atol=np.deg2rad(1e-8)):
             self._jaws_parallel = True
             self._sin_zDiff = 0.
             self._cos_zDiff = 1.
         else:
             self._jaws_parallel = False
-            self._sin_zDiff = np.sin(np.deg2rad(angle_R - self.angle_L))
-            self._cos_zDiff = np.cos(np.deg2rad(angle_R - self.angle_L))
+            self._sin_zDiff = np.sin(angle_R - self.angle_L_rad)
+            self._cos_zDiff = np.cos(angle_R - self.angle_L_rad)
         self._apply_optics()
+
+
+    @property
+    def angle_deg(self):
+        return self.angle_L_deg if self.angle_L_deg == self.angle_R_deg else [self.angle_L_deg, self.angle_R_deg]
+
+    @angle_deg.setter
+    def angle_deg(self, val):
+        self.angle_rad = _convert_angle(val, np.deg2rad)
+
+    @property
+    def angle_L_deg(self):
+        return round(np.rad2deg(self.angle_L_rad), 10)
+
+    @angle_L_deg.setter
+    def angle_L_deg(self, val):
+        self.angle_L_rad = np.deg2rad(val)
+
+    @property
+    def angle_R_deg(self):
+        return round(np.rad2deg(self.angle_R_rad), 10)
+
+    @angle_R_deg.setter
+    def angle_R_deg(self, val):
+        self.angle_R_rad = np.deg2rad(val)
+
+    @property
+    def angle(self):
+        _warn_legacy_angular('angle')
+        return self.angle_deg
+
+    @angle.setter
+    def angle(self, val):
+        _warn_legacy_angular('angle')
+        self.angle_deg = val
+
+    @property
+    def angle_L(self):
+        _warn_legacy_angular('angle_L')
+        return self.angle_L_deg
+
+    @angle_L.setter
+    def angle_L(self, val):
+        _warn_legacy_angular('angle_L')
+        self.angle_L_deg = val
+
+    @property
+    def angle_R(self):
+        _warn_legacy_angular('angle_R')
+        return self.angle_R_deg
+
+    @angle_R.setter
+    def angle_R(self, val):
+        _warn_legacy_angular('angle_R')
+        self.angle_R_deg = val
 
 
     # Jaw attributes
@@ -468,9 +588,9 @@ class BaseCollimator(BaseBlock):
     def jaw(self):
         if self.jaw_L is None and self.jaw_R is None:
             return None
-        elif (self.side == 'left'  and self.tilt_L == 0) \
-        or   (self.side == 'right' and self.tilt_R == 0) \
-        or   (self.tilt_L == 0 and self.tilt_R == 0):
+        elif (self.side == 'left'  and self.tilt_L_rad == 0) \
+        or   (self.side == 'right' and self.tilt_R_rad == 0) \
+        or   (self.tilt_L_rad == 0 and self.tilt_R_rad == 0):
             return [self.jaw_L, self.jaw_R]
         else:
             return [[self.jaw_LU, self.jaw_LD], [self.jaw_RU, self.jaw_RD]]
@@ -634,7 +754,7 @@ class BaseCollimator(BaseBlock):
         self.jaw_L = None
         self.jaw_R = None
         if not keep_tilts:
-            self.tilt = 0
+            self.tilt_rad = 0
 
     def _update_tilts(self):
         if self.side != 'right':
@@ -668,41 +788,39 @@ class BaseCollimator(BaseBlock):
     # Tilt attributes
     # ===============
 
-    # TODO: tilts are in rad! Do we want that? It's a bit inconsistent with angle which is in deg...
-
     @property
-    def tilt(self):
+    def tilt_rad(self):
         if self.side == 'left':
-            return self.tilt_L
+            return self.tilt_L_rad
         elif self.side == 'right':
-            return self.tilt_R
+            return self.tilt_R_rad
         else:
-            return self.tilt_L if self.tilt_L==self.tilt_R else [self.tilt_L, self.tilt_R]
+            return self.tilt_L_rad if self.tilt_L_rad==self.tilt_R_rad else [self.tilt_L_rad, self.tilt_R_rad]
 
-    @tilt.setter
-    def tilt(self, val):
+    @tilt_rad.setter
+    def tilt_rad(self, val):
         if not hasattr(val, '__iter__') or len(val) == 1:
             val = val[0] if hasattr(val, '__iter__') else val
             if self.side == 'left':
-                self.tilt_L = val
+                self.tilt_L_rad = val
             elif self.side == 'right':
-                self.tilt_R = val
+                self.tilt_R_rad = val
             else:
-                self.tilt_L = val
-                self.tilt_R = val
+                self.tilt_L_rad = val
+                self.tilt_R_rad = val
         elif len(val) == 2:
-            self.tilt_L = val[0]
-            self.tilt_R = val[1]
+            self.tilt_L_rad = val[0]
+            self.tilt_R_rad = val[1]
         else:
-            raise ValueError(f"The attribute `tilt` should be of the form LR or [L, R] ")
+            raise ValueError(f"The attribute `tilt_rad` should be of the form LR or [L, R] ")
 
     @property
-    def tilt_L(self):
+    def tilt_L_rad(self):
         if self.side != 'right':
             return round(np.arctan2(self._sin_yL, self._cos_yL), 10)
 
-    @tilt_L.setter   # This assumes jaw_L remains fixed (hence jaw_LU and jaw_LD change)
-    def tilt_L(self, val):
+    @tilt_L_rad.setter   # This assumes jaw_L remains fixed (hence jaw_LU and jaw_LD change)
+    def tilt_L_rad(self, val):
         if val is None:
             val = 0
         if self.side == 'right' and val != 0:
@@ -722,12 +840,12 @@ class BaseCollimator(BaseBlock):
         self._jaw_LU = jaw_L - self._sin_yL * self.length / 2.
 
     @property
-    def tilt_R(self):
+    def tilt_R_rad(self):
         if self.side != 'left':
             return round(np.arctan2(self._sin_yR, self._cos_yR), 10)
 
-    @tilt_R.setter   # This assumes jaw_R remains fixed (hence jaw_RU and jaw_RD change)
-    def tilt_R(self, val):
+    @tilt_R_rad.setter   # This assumes jaw_R remains fixed (hence jaw_RU and jaw_RD change)
+    def tilt_R_rad(self, val):
         if val is None:
             val = 0
         if self.side == 'left' and val != 0:
@@ -745,6 +863,60 @@ class BaseCollimator(BaseBlock):
         jaw_R = (self._jaw_RU + self._jaw_RD) / 2
         self._jaw_RD = jaw_R + self._sin_yR * self.length / 2.
         self._jaw_RU = jaw_R - self._sin_yR * self.length / 2.
+
+    @property
+    def tilt_deg(self):
+        return _convert_angle(self.tilt_rad, np.rad2deg)
+
+    @tilt_deg.setter
+    def tilt_deg(self, val):
+        self.tilt_rad = _convert_angle(val, np.deg2rad)
+
+    @property
+    def tilt_L_deg(self):
+        return _convert_angle(self.tilt_L_rad, np.rad2deg)
+
+    @tilt_L_deg.setter
+    def tilt_L_deg(self, val):
+        self.tilt_L_rad = _convert_angle(val, np.deg2rad)
+
+    @property
+    def tilt_R_deg(self):
+        return _convert_angle(self.tilt_R_rad, np.rad2deg)
+
+    @tilt_R_deg.setter
+    def tilt_R_deg(self, val):
+        self.tilt_R_rad = _convert_angle(val, np.deg2rad)
+
+    @property
+    def tilt(self):
+        _warn_legacy_angular('tilt')
+        return self.tilt_rad
+
+    @tilt.setter
+    def tilt(self, val):
+        _warn_legacy_angular('tilt')
+        self.tilt_rad = val
+
+    @property
+    def tilt_L(self):
+        _warn_legacy_angular('tilt_L')
+        return self.tilt_L_rad
+
+    @tilt_L.setter
+    def tilt_L(self, val):
+        _warn_legacy_angular('tilt_L')
+        self.tilt_L_rad = val
+
+    @property
+    def tilt_R(self):
+        _warn_legacy_angular('tilt_R')
+        return self.tilt_R_rad
+
+    @tilt_R.setter
+    def tilt_R(self, val):
+        _warn_legacy_angular('tilt_R')
+        self.tilt_R_rad = val
 
 
     # Optics
@@ -967,11 +1139,11 @@ class BaseCollimator(BaseBlock):
             divy = -np.sqrt(self.reference_optics.gemitt_y/bety)*alfy
             if hasattr(self, '_cos_zL'):
                 if self.side != 'right':
-                    return divx if abs(self.angle_L) < 1e-6 else divy
+                    return divx if abs(self.angle_L_rad) < np.deg2rad(1e-6) else divy
                 else:
-                    return divx if abs(self.angle_R) < 1e-6 else divy
+                    return divx if abs(self.angle_R_rad) < np.deg2rad(1e-6) else divy
             else:
-                return divx if abs(self.angle) < 1e-6 else divy
+                return divx if abs(self.angle_rad) < np.deg2rad(1e-6) else divy
 
     @property
     def align(self):
@@ -1180,7 +1352,7 @@ class BaseCollimator(BaseBlock):
     def _verify_consistency(self):
         BaseBlock._verify_consistency(self)
         # Verify angles
-        if abs(self.angle_L - self.angle_R) >= 90.:
+        if abs(self.angle_L_rad - self.angle_R_rad) >= np.pi/2:
             raise ValueError("Angles of both jaws differ more than 90 degrees!")
         ang = abs(np.arccos(self._cos_zL))
         ang = np.pi - ang if ang > np.pi/2 else ang
@@ -1188,7 +1360,7 @@ class BaseCollimator(BaseBlock):
         ang = abs(np.arccos(self._cos_zR))
         ang = np.pi - ang if ang > np.pi/2 else ang
         assert np.isclose(ang, abs(np.arcsin(self._sin_zR)))
-        if np.isclose(self.angle_L, self.angle_R):
+        if np.isclose(self.angle_L_rad, self.angle_R_rad, atol=np.deg2rad(1e-8)):
             assert self._jaws_parallel == True
             assert np.isclose(self._sin_zL, self._sin_zR)
             assert np.isclose(self._cos_zL, self._cos_zR)
@@ -1269,7 +1441,7 @@ class BaseCrystal(BaseBlock):
 
     _noexpr_fields    = {'align', 'side', 'name'}
     _skip_in_to_dict  = [*BaseBlock._skip_in_to_dict, *[f for f in _xofields if f.startswith('_')]]
-    _store_in_to_dict = [*BaseBlock._store_in_to_dict, 'angle', 'jaw', 'tilt', 'gap', 'side', 'align',
+    _store_in_to_dict = [*BaseBlock._store_in_to_dict, 'angle_deg', 'jaw', 'tilt_rad', 'gap', 'side', 'align',
                          'width', 'height', 'bending_radius', 'bending_angle']
     _internal_record_class = BaseBlock._internal_record_class
     _allowed_fields_when_frozen = BaseBlock._allowed_fields_when_frozen
@@ -1283,6 +1455,7 @@ class BaseCrystal(BaseBlock):
 
     @classmethod
     def from_dict(cls, dct, **kwargs):
+        dct = _deserialise_angular_kwargs(dct)
         # Older (and current) crystal dictionaries contain both representations
         # of the same bending geometry. Keep the constructor strict, but accept
         # redundant, consistent values when deserialising.
@@ -1303,11 +1476,12 @@ class BaseCrystal(BaseBlock):
         reference_emittances = None
         if '_xobject' not in kwargs:
             reference_emittances = _pop_reference_emittances(kwargs)
+            kwargs = _normalise_angular_kwargs(kwargs)
             # Set side
             to_assign['side'] = kwargs.pop('side', 'left')
 
             # Set angle
-            to_assign['angle'] = kwargs.pop('angle', 0)
+            to_assign['angle_rad'] = kwargs.pop('angle_rad', 0)
 
             # We do not allow any combination of jaw_ and gap_ attributes
             # (except when jaw=..., gap=None or jaw=None, gap=... is used, as this is how the colldb installs it)
@@ -1321,7 +1495,7 @@ class BaseCrystal(BaseBlock):
                         raise ValueError(f"Cannot use both `jaw` and `{key}`!")
                 to_assign['jaw'] = kwargs.pop('jaw')
             elif 'jaw_D' in kwargs:
-                for key in ['tilt', 'gap']:
+                for key in ['tilt_rad', 'gap']:
                     if key in kwargs:
                         raise ValueError(f"Cannot use both `jaw_D` with `{key}`!")
                 if not 'jaw_U' in kwargs:
@@ -1345,8 +1519,8 @@ class BaseCrystal(BaseBlock):
             kwargs.setdefault('_gap', OPEN_GAP)
 
             # Set tilt
-            if 'tilt' in kwargs:
-                to_assign['tilt'] = kwargs.pop('tilt')
+            if 'tilt_rad' in kwargs:
+                to_assign['tilt_rad'] = kwargs.pop('tilt_rad')
 
             # Set others
             to_assign['align'] = kwargs.pop('align', 'upstream')
@@ -1388,14 +1562,32 @@ class BaseCrystal(BaseBlock):
     # ==================
 
     @property
+    def angle_rad(self):
+        return np.arctan2(self._sin_z, self._cos_z)
+
+    @angle_rad.setter
+    def angle_rad(self, val):
+        self._sin_z = np.sin(val)
+        self._cos_z = np.cos(val)
+        self._apply_optics()
+
+    @property
+    def angle_deg(self):
+        return round(np.rad2deg(self.angle_rad), 10)
+
+    @angle_deg.setter
+    def angle_deg(self, val):
+        self.angle_rad = np.deg2rad(val)
+
+    @property
     def angle(self):
-        return round(np.rad2deg(np.arctan2(self._sin_z, self._cos_z)), 10)
+        _warn_legacy_angular('angle')
+        return self.angle_deg
 
     @angle.setter
     def angle(self, val):
-        self._sin_z = np.sin(np.deg2rad(val))
-        self._cos_z = np.cos(np.deg2rad(val))
-        self._apply_optics()
+        _warn_legacy_angular('angle')
+        self.angle_deg = val
 
 
     # Jaw attributes
@@ -1442,7 +1634,7 @@ class BaseCrystal(BaseBlock):
     @jaw_D.setter
     def jaw_D(self, val):
         if val is None:
-            self.tilt = 0
+            self.tilt_rad = 0
         else:
             shift = (val - self._jaw_U )/self.length * np.cos(self._bending_angle/2)
             self._sin_y  = shift*np.cos(self._bending_angle/2)
@@ -1454,7 +1646,7 @@ class BaseCrystal(BaseBlock):
     def open_jaws(self, keep_tilts=False):
         self.jaw = None
         if not keep_tilts:
-            self.tilt = 0
+            self.tilt_rad = 0
 
     def _update_gaps(self):
         # If we had set a value for the gap manually, this needs to be updated
@@ -1466,14 +1658,14 @@ class BaseCrystal(BaseBlock):
     # Tilt attributes
     # ===============
 
-    # TODO: tilts are in rad! Do we want that? It's a bit inconsistent with angle which is in deg...
+    # Tilts are in radians.
 
     @property
-    def tilt(self):
+    def tilt_rad(self):
         return round(np.arctan2(self._sin_y, self._cos_y), 10)
 
-    @tilt.setter   # This assumes jaw_U remains fixed (hence jaw_D changes)
-    def tilt(self, val):
+    @tilt_rad.setter   # This assumes jaw_U remains fixed (hence jaw_D changes)
+    def tilt_rad(self, val):
         if self.side == 'left':
             if val < min(0, self.bending_angle/2):
                 print("Warning: Setting a negative tilt does not preserve the hierarchy, as the "
@@ -1487,6 +1679,24 @@ class BaseCrystal(BaseBlock):
         self._sin_y = np.sin(val)
         self._cos_y = np.cos(val)
         self._tan_y = np.tan(val)
+
+    @property
+    def tilt_deg(self):
+        return np.rad2deg(self.tilt_rad)
+
+    @tilt_deg.setter
+    def tilt_deg(self, val):
+        self.tilt_rad = np.deg2rad(val)
+
+    @property
+    def tilt(self):
+        _warn_legacy_angular('tilt')
+        return self.tilt_rad
+
+    @tilt.setter
+    def tilt(self, val):
+        _warn_legacy_angular('tilt')
+        self.tilt_rad = val
 
 
     # Optics
@@ -1544,7 +1754,7 @@ class BaseCrystal(BaseBlock):
             raise ValueError("Optics not assigned! Cannot align to beam divergence.")
         if self.gap is None:
             raise ValueError("Need to set `gap` to align to beam divergence.")
-        self.tilt = self.divergence * self.gap
+        self.tilt_rad = self.divergence * self.gap
 
 
     # Gap attributes
