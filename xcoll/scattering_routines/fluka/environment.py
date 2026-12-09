@@ -3,6 +3,7 @@
 # Copyright (c) CERN, 2025.                 #
 # ######################################### #
 
+import json
 import os
 import sys
 from math import floor, log10
@@ -283,8 +284,23 @@ class FlukaInterface(BaseInterface):
     # === Private Methods ===
     # =======================
 
+    def _check_fedb_metadata(self):
+        # The installed FEDB lives in the unversioned data directory. Refuse
+        # obsolete metadata before copying files or populating the registry.
+        for file in (self.fedb / 'metadata').glob('*_*.json'):
+            with file.open('r') as fid:
+                data = json.load(fid)
+            if 'angle' in data:
+                raise RuntimeError(
+                    f"The installed FEDB at {self.fedb} uses obsolete angular metadata "
+                    f"({file.name}). Move the FEDB directory aside (keep it as a backup), "
+                    "restart Python and reimport the original FEDB with "
+                    "xc.fluka.interface.import_fedb(fedb_path). "
+                    "The installed FEDB has not been modified.")
+
     def _init_fedb(self, overwrite=False):
         from xcoll import FlukaPrototype
+        self._check_fedb_metadata()
         self.fedb.mkdir(parents=True, exist_ok=True)
         for directory in ['assemblies', 'materials', 'stepsizes', 'metadata', 'prototypes']:
             (self.fedb / directory).mkdir(parents=True, exist_ok=True)

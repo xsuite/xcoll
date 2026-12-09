@@ -4,6 +4,7 @@ import warnings
 
 import numpy as np
 import pytest
+import xobjects as xo
 import xcoll as xc
 
 
@@ -38,7 +39,7 @@ def test_legacy_angle_and_serialisation(cls):
     with pytest.warns(FutureWarning, match='tilt_rad'):
         assert el.tilt == 0.001
     assert np.isclose(el.angle_rad, np.pi/4)
-    dct = json.loads(json.dumps(el.to_dict()))
+    dct = json.loads(json.dumps(el.to_dict(), cls=xo.JEncoder))
     assert 'angle_deg' in dct and 'angle' not in dct
     assert dct['angle_deg'] == 45
     assert 'tilt_rad' in dct and 'tilt' not in dct

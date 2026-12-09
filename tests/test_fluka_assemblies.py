@@ -59,7 +59,7 @@ def test_new_prototype():
                                  'name': 'proto',
                                  'fedb_series': 'test',
                                  'fedb_tag': 'proto',
-                                 'angle': 0,
+                                 'angle_deg': 0,
                                  'is_crystal': False,
                                  'allow_prefiltering': False,
                                  'is_broken': False}
@@ -168,7 +168,7 @@ def test_new_assembly():
                                  'name': 'assm',
                                  'fedb_series': 'test',
                                  'fedb_tag': 'assm',
-                                 'angle': 0,
+                                 'angle_deg': 0,
                                  'is_crystal': False,
                                  'allow_prefiltering': False,
                                  'is_broken': False}

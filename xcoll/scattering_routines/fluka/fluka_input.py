@@ -153,7 +153,7 @@ def _element_dict_to_fluka(element_dict, dump=False):
             'bety': 1,
             'material': 'stub',
             'length': ee.length,
-            'angle': round(ee.angle_rad - ee.assembly.angle, 9),
+            'angle': round(ee.angle_rad - ee.assembly.angle_rad, 9),
             'sigma_x': 1,
             'sigma_y': 1,
             'offset': offset,
