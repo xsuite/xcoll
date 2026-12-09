@@ -103,7 +103,7 @@ def test_colldb_explicit_units():
 
 @pytest.mark.parametrize('angle', [1.0, 45.0, 90.0])
 def test_legacy_colldb_serialisation(angle):
-    old = {'emittance': {'x': 3.5e-6, 'y': 3.5e-6},
+    old = {'nemitt_x': 3.5e-6, 'nemitt_y': 3.5e-6,
            'families': {'f': {'gap': 5, 'angle': angle, 'tilt': 0.001}},
            'collimators': {'inherited': {'family': 'f'},
                            'overridden': {'family': 'f', 'angle': 0, 'tilt_rad': 0},
