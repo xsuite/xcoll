@@ -1,13 +1,12 @@
 """Regression tests for semantic input fingerprints and display-only recovery."""
 import copy
-import json
 from pathlib import Path
 import shutil
 import subprocess
 
 import pytest
 
-from benchmarks.input_hashes import input_hashes
+from benchmarks.input_hashes import input_hashes, lhc_input_hashes, SEMANTIC_HASH_VERSION
 from benchmarks.perf.metrics import load_config, workload_differences
 from benchmarks.perf import pr_compare, report, rolling_physics
 
@@ -21,19 +20,40 @@ def test_semantic_inputs(tmp_path):
     seq.write_text('{"element_names": ["a", "b"], "other": 1}')
     db.write_text('emittance: {X: 3.5e-6, y: 2.5e-6}\ncollimators: {a: {gap: 5}}\n')
     a = input_hashes(seq, db)
-    seq.write_text('{"other":1,"element_names":["a","b"]}')
-    db.write_text(json.dumps({'nemitt_y': 2.5e-6, 'nemitt_x': 3.5e-6,
-                              'collimators': {'a': {'gap': 5}}}))
+    seq.write_text('{"element_names":["a","b"],"other":1}')
+    db.write_text('nemitt_y: 2.5e-06\nnemitt_x: 3.5e-06\n# Comment\ncollimators: {a: {gap: 5}}\n')
     b = input_hashes(seq, db)
     assert a['sequence_sha256'] != b['sequence_sha256']
     assert a['collimator_database_sha256'] != b['collimator_database_sha256']
+    assert a['semantic_hash_version'] == SEMANTIC_HASH_VERSION
     assert not workload_differences(a, b, load_config())
+    nested = lhc_input_hashes(seq, db)
+    assert nested['hashes'][db.name] == b['collimator_database_sha256']
+    assert nested['semantic_hashes'][db.name] == b['collimator_database_semantic_sha256']
+    assert nested['semantic_hash_version'] == SEMANTIC_HASH_VERSION
     seq.write_text('{"other":1,"element_names":["b","a"]}')
     db.write_text('nemitt_x: 3.5e-6\nnemitt_y: 2.5e-6\ncollimators: {a: {gap: 6}}')
     c = input_hashes(seq, db)
     differences = workload_differences(a, c, load_config())
     assert len(differences) == 2
     assert all('_semantic_sha256:' in d for d in differences)
+
+
+def test_semantic_structure(tmp_path):
+    seq = tmp_path / 'seq.json'
+    db = tmp_path / 'db.yaml'
+    seq.write_text('{"elements":{"a":1,"b":2}}')
+    text = 'families: [&F {gap: 5}]\ncollimators: {a: {<<: *F}, b: {gap: 6}}\n'
+    db.write_text(text)
+    a = input_hashes(seq, db)
+    for changed in (text.replace('&F', '&G').replace('*F', '*G'),
+                    text.replace('<<: *F', 'gap: 5'),
+                    text.replace('a: {<<: *F}, b: {gap: 6}', 'b: {gap: 6}, a: {<<: *F}')):
+        db.write_text(changed)
+        assert workload_differences(a, input_hashes(seq, db), load_config())
+    db.write_text(text)
+    seq.write_text('{"elements":{"b":2,"a":1}}')
+    assert workload_differences(a, input_hashes(seq, db), load_config())
 
 
 def test_historical_hashes_and_protocol():
@@ -44,7 +64,13 @@ def test_historical_hashes_and_protocol():
     assert not workload_differences(a, b, cfg)
     assert not workload_differences(a, dict(a, collimator_database_semantic_sha256='a'*64), cfg)
     assert workload_differences(a, dict(b, collimator_database_sha256='c'*64), cfg)
-    assert workload_differences(dict(a, collimator_database_semantic_sha256='a'*64), b, cfg)
+    assert not workload_differences(dict(a, collimator_database_semantic_sha256='a'*64), b, cfg)
+    versioned = dict(b, semantic_hash_version=1)
+    assert workload_differences(dict(versioned, collimator_database_semantic_sha256='a'*64), versioned, cfg)
+    changed = dict(versioned, collimator_database_sha256='c'*64)
+    assert not workload_differences(versioned, changed, cfg)
+    assert workload_differences(versioned, dict(changed, semantic_hash_version=2), cfg)
+    assert not workload_differences(versioned, dict(versioned, semantic_hash_version=2), cfg)
     assert workload_differences(a, dict(b, protocol=3), cfg) == ('protocol: 2 -> 3',)
 
 
@@ -73,6 +99,26 @@ def test_recover_archived_ratios_without_mutating_physics():
     assert records == original
 
 
+def test_reclassify_archived_timing_without_relabelling_physics():
+    row = {'base': .1, 'candidate': .125, 'delta': 25.,
+           'timing_status': 'Comparable',
+           'base_workload': {'db_sha256': 'a', 'db_semantic_sha256': 's'},
+           'candidate_workload': {'db_sha256': 'b', 'db_semantic_sha256': 's'},
+           'pair': {'status': 'OK', 'details': []}}
+    original = copy.deepcopy(row)
+    result = report.prepare_pr_records([{'rows': [row]}], load_config())[0]['rows'][0]
+    assert result['timing_status'] == 'Incompatible workload'
+    assert result['saved_timing_status'] == 'Comparable'
+    assert result['delta'] == 25.
+    assert result['pair'] == original['pair']
+    assert row == original
+    recovered = dict(row, timing_status='Incompatible workload',
+                     candidate_workload=dict(row['base_workload']))
+    result = report.prepare_pr_records([{'rows': [recovered]}], load_config())[0]['rows'][0]
+    assert result['timing_status'] == 'Equivalent workload (recovered)'
+    assert result['saved_timing_status'] == 'Incompatible workload'
+
+
 def test_compact_history_retains_input_fingerprints():
     data = {'benchmarks': [{'extra_info': {'sequence_sha256': 'a',
                                          'sequence_semantic_sha256': 'b'}}]}
@@ -88,9 +134,12 @@ def test_dashboard_workload_policy_and_pr_groups():
     pr = template[template.index('function qualifiedPRTiming('):template.index('function fillPRs(')]
     checks = r"""
 const assert=require('node:assert/strict');
-const a={protocol:2,db_sha256:'old',db_semantic_sha256:'same'};
-const b={protocol:2,db_sha256:'new',db_semantic_sha256:'same'};
+const a={protocol:2,db_sha256:'old',db_semantic_sha256:'same',semantic_hash_version:1};
+const b={protocol:2,db_sha256:'new',db_semantic_sha256:'same',semantic_hash_version:1};
 assert.equal(workloadDifferences(a,b).length,0);
+assert.equal(workloadDifferences(a,{...b,semantic_hash_version:2}).length,1);
+assert.equal(workloadDifferences(a,{...a,semantic_hash_version:2}).length,0);
+assert.equal(workloadDifferences(a,{...a,db_semantic_sha256:'other'}).length,1);
 assert.equal(workloadDifferences(a,{...b,protocol:3}).length,1);
 assert.equal(workloadDifferences({protocol:2,db_sha256:'old'},a).length,0);
 assert.equal(workloadDifferences(a,{...b,db_semantic_sha256:'other'}).length,1);

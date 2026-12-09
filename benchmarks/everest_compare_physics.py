@@ -130,12 +130,40 @@ def environment_differences(ref, candidate):
             for key in PROVENANCE_FIELDS if ref.get(key) != candidate.get(key)]
 
 
+def _file_fingerprints(info):
+    raw = info.get('hashes', {})
+    semantic = info.get('semantic_hashes')
+    version = info.get('semantic_hash_version')
+    if not isinstance(raw, dict) or any(
+            not isinstance(v, str) or not re.fullmatch(r'[0-9a-f]{64}', v)
+            for v in raw.values()):
+        raise ValueError('Invalid raw file fingerprints')
+    if 'semantic_hashes' in info or 'semantic_hash_version' in info:
+        if (type(version) is not int or version < 1 or not raw
+                or not isinstance(semantic, dict) or raw.keys() != semantic.keys()
+                or any(not isinstance(v, str) or not re.fullmatch(r'[0-9a-f]{64}', v)
+                       for v in semantic.values())):
+            raise ValueError('Invalid semantic file fingerprints')
+    return raw, semantic, version
+
+
 def assert_compatible(ref, candidate):
-    ignored = {'sha', *PROVENANCE_FIELDS}
+    ignored = {'sha', *PROVENANCE_FIELDS, 'hashes', 'semantic_hashes', 'semantic_hash_version'}
     a = {k:v for k,v in ref.items() if k not in ignored}
     b = {k:v for k,v in candidate.items() if k not in ignored}
-    if a != b:
-        raise ValueError(f'Incompatible physical inputs for {ref.get("case")}:\n{a}\n{b}')
+    raw_a, sem_a, version_a = _file_fingerprints(ref)
+    raw_b, sem_b, version_b = _file_fingerprints(candidate)
+    # Only compare semantic fingerprints from the same explicitly versioned
+    # canonicaliser. Older references and other versions fall back to raw.
+    same_version = version_a is not None and version_a == version_b
+    files_a, files_b = (sem_a, sem_b) if same_version else (raw_a, raw_b)
+    if a != b or files_a != files_b or ('hashes' in ref) != ('hashes' in candidate):
+        raise ValueError(f'Incompatible physical inputs for {ref.get("case")}:\n'
+                         f'{a}\n{b}\nFile fingerprints: {files_a} -> {files_b} '
+                         f'(semantic versions {version_a}, {version_b})')
+    if same_version and raw_a != raw_b:
+        print(f'{ref.get("case")}: equivalent semantic inputs; raw file hashes differ '
+              f'(informational): {raw_a} -> {raw_b}')
 
 
 def lhc_start_names(line, initial):
@@ -337,7 +365,7 @@ def _collect(args, *, allow_dirty=False, context=None):
                 p = make_lhc_pencil(line, tw, n, beam, plane)
                 initial = initial_snapshot(p, n)
             p = restore_initial(initial, n, cpu)
-            info.update(hashes=hashes, turns=turns, interpolation=interpolation,
+            info.update(**hashes, turns=turns, interpolation=interpolation,
                         start_names=lhc_start_names(line, initial),
                         input_sha256=initial_digest(initial, n),
                         p0c=float(initial['initial_p0c'][0]))

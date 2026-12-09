@@ -159,12 +159,14 @@ const fmtPct=v=>Number.isFinite(v)?(v>0?'+':'')+v.toFixed(1)+'%':'—';
 function workloadDifferences(a,b){
  const keys=new Set([...Object.keys(a),...Object.keys(b)]),differences=[];
  const canonical=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
+ const version=a.semantic_hash_version,sameVersion=Number.isInteger(version)&&version>0&&version===b.semantic_hash_version;
  for(const key of [...keys].sort()){
+  if(key==='semantic_hash_version')continue;
   if(key.endsWith('_semantic_sha256')&&keys.has(key.replace(/_semantic_sha256$/,'_sha256')))continue;
   let field=key;
   if(key.endsWith('_sha256')&&!key.endsWith('_semantic_sha256')){
    const semantic=key.replace(/_sha256$/,'_semantic_sha256');
-   if(a[semantic]!=null&&b[semantic]!=null)field=semantic;
+   if(sameVersion&&a[key]!=null&&b[key]!=null&&a[semantic]!=null&&b[semantic]!=null)field=semantic;
   }
   if(canonical(a[field])!==canonical(b[field]))differences.push(`${field}: ${canonical(a[field])??'<missing>'} → ${canonical(b[field])??'<missing>'}`);
  }

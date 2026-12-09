@@ -136,7 +136,8 @@ def test_legacy_colldb_serialisation(angle):
 
 def test_colldb_mixed_unit_family_override(tmp_path):
     old_yaml = """
-    emittance: {x: 3.5e-6, y: 3.5e-6}
+    nemitt_x: 3.5e-6
+    nemitt_y: 3.5e-6
     families:
       - &F {gap: 5, angle: 90, tilt: 0.001}
     collimators:

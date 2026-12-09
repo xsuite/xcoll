@@ -199,8 +199,16 @@ def prepare_pr_records(records, config):
                             and math.isfinite(v) and v > 0 for v in (left, right))):
                 row['saved_timing_status'] = row['timing_status']
                 row['delta'] = 100 * (right / left - 1)
-                if row.get('workload_differences') == []:
-                    row['timing_status'] = 'Equivalent workload (recovered)'
+            # Reassess historical timing classifications with the current
+            # fingerprint policy, without rewriting the archived records.
+            if (a is not None and b is not None and row.get('delta') is not None
+                    and row.get('timing_status') in ('Comparable', 'Incompatible workload')):
+                status = ('Incompatible workload' if row['workload_differences'] else
+                          'Equivalent workload (recovered)' if row['timing_status'] == 'Incompatible workload'
+                          else 'Comparable')
+                if status != row['timing_status']:
+                    row.setdefault('saved_timing_status', row['timing_status'])
+                    row['timing_status'] = status
             rows.append(row)
         prepared.append({**record, 'rows': rows})
     return prepared

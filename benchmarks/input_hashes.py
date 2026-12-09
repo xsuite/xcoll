@@ -2,6 +2,11 @@
 
 import hashlib
 import json
+import re
+
+# The previous, unversioned fingerprints discarded YAML family anchors and
+# mapping order. They must not be compared to this version.
+SEMANTIC_HASH_VERSION = 1
 
 
 def _sha256(data):
@@ -9,55 +14,120 @@ def _sha256(data):
 
 
 def _semantic_sha256(data):
-    # Mapping order and whitespace are immaterial; sequence order is not.
-    return _sha256(json.dumps(data, sort_keys=True, separators=(',', ':'),
+    return _sha256(json.dumps(data, separators=(',', ':'),
                               ensure_ascii=True).encode('utf-8'))
 
 
-def _canonical_colldb(data):
-    """Translate only the known legacy normalised-emittance spelling.
+def _unique_mapping(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError('Duplicate JSON mapping key')
+    return result
 
-    Do not use CollimatorDatabase.from_dict/to_dict here: a change in the
-    implementation being measured must not redefine the benchmark workload.
+
+def _canonical_colldb(data):
+    """Preserve YAML anchors, merge keys, tags and mapping/sequence order.
+
+    Xcoll uses family anchor names and explicit overrides. A safe-load/dump
+    round trip loses that information. Only normalise the known top-level
+    emittance spelling, without invoking the loader under test.
     """
-    data = dict(data)
-    keys = {}
-    for key in data:
-        if isinstance(key, str) and key.lower() in ('emittance', 'nemitt_x', 'nemitt_y'):
-            lower = key.lower()
-            if lower in keys:
-                raise ValueError(f'Duplicate emittance key: {key}')
-            keys[lower] = key
-    if 'emittance' in keys:
-        if 'nemitt_x' in keys or 'nemitt_y' in keys:
+    from ruamel.yaml import YAML
+    from ruamel.yaml.nodes import MappingNode, ScalarNode, SequenceNode
+
+    yaml = YAML(typ='rt')
+    root = yaml.compose(data.decode('utf-8'))
+    if not isinstance(root, MappingNode):
+        raise ValueError('Expected a collimator database mapping')
+
+    seen = set()
+
+    def encode(node):
+        if id(node) in seen:
+            return ['alias', node.anchor]
+        seen.add(id(node))
+        if isinstance(node, MappingNode):
+            value = [[encode(k), encode(v)] for k, v in node.value]
+        elif isinstance(node, SequenceNode):
+            value = [encode(v) for v in node.value]
+        else:
+            value = node.value
+        return [node.tag, node.anchor, value]
+
+    def plain_key(node):
+        if isinstance(node, ScalarNode) and node.tag == 'tag:yaml.org,2002:str' and not node.anchor:
+            return node.value.lower()
+        return None
+
+    def emittance_value(node):
+        if (not isinstance(node, ScalarNode) or node.anchor
+                or node.tag not in ('tag:yaml.org,2002:float', 'tag:yaml.org,2002:int')):
+            raise ValueError('Expected an unanchored numeric emittance')
+        # Keep numeric spellings conservative except for ordinary decimal
+        # emittances (e.g. 3.5e-6 and 3.5e-06). The node tag is retained.
+        value = node.value
+        if (node.tag == 'tag:yaml.org,2002:float'
+                and re.fullmatch(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?', value)):
+            value = float(value)
+        return [node.tag, value]
+
+    # Normalise only simple literal emittance fields. Do not resolve merges,
+    # reorder other keys, or discard arbitrary YAML anchors or aliases.
+    if any(key.tag == 'tag:yaml.org,2002:merge' for key, _ in root.value):
+        # Top-level merges may themselves supply emittances. Retain the
+        # complete node graph instead of guessing override precedence.
+        return [yaml.version or (1, 2), encode(root)]
+    entries, emittances = [], {}
+    for key, value in root.value:
+        name = plain_key(key)
+        if name not in ('emittance', 'nemitt_x', 'nemitt_y'):
+            entries.append([encode(key), encode(value)])
+            continue
+        if name in emittances:
+            raise ValueError(f'Duplicate emittance key: {name}')
+        if name == 'emittance':
+            if not isinstance(value, MappingNode) or value.anchor:
+                raise ValueError('Expected an unanchored legacy emittance mapping')
+            planes = {plain_key(k): emittance_value(v) for k, v in value.value}
+            if len(value.value) != 2 or set(planes) != {'x', 'y'}:
+                raise ValueError('Expected legacy x and y emittances')
+            emittances[name] = planes
+        else:
+            emittances[name] = emittance_value(value)
+    if 'emittance' in emittances:
+        if len(emittances) != 1:
             raise ValueError('Conflicting emittance representations')
-        legacy = data.pop(keys['emittance'])
-        planes = {k.lower(): v for k, v in legacy.items()}
-        if len(legacy) != 2 or set(planes) != {'x', 'y'}:
-            raise ValueError('Expected legacy x and y emittances')
-        data.update(nemitt_x=planes['x'], nemitt_y=planes['y'])
+        legacy = emittances['emittance']
+        emittances = {f'nemitt_{plane}': value for plane, value in legacy.items()}
+    return [yaml.version or (1, 2), root.tag, root.anchor, entries,
+            sorted(emittances.items())]
+
+
+def file_fingerprint(data, *, kind):
+    """Return (raw, semantic) SHA-256 digests of the same input bytes."""
+    if kind == 'sequence':
+        canonical = json.loads(data, object_pairs_hook=_unique_mapping)
+    elif kind == 'collimator_database':
+        canonical = _canonical_colldb(data)
     else:
-        for key in ('nemitt_x', 'nemitt_y'):
-            if key in keys:
-                data[key] = data.pop(keys[key])
-    return data
+        raise ValueError(f'Unknown input kind: {kind}')
+    return _sha256(data), _semantic_sha256(canonical)
 
 
 def input_hashes(sequence, database):
-    """Capture raw and semantic hashes for the LHC JSON and YAML/JSON inputs.
+    """Flat fingerprints for performance benchmark workload metadata."""
+    result = {'semantic_hash_version': SEMANTIC_HASH_VERSION}
+    for name, path in (('sequence', sequence), ('collimator_database', database)):
+        raw, semantic = file_fingerprint(path.read_bytes(), kind=name)
+        result[f'{name}_sha256'] = raw
+        result[f'{name}_semantic_sha256'] = semantic
+    return result
 
-    YAML merge keys are resolved by the safe YAML parser. JSON arrays and YAML
-    lists retain their order. Neither parser invokes Xtrack or Xcoll code.
-    Call outside the timed operation.
-    """
-    from ruamel.yaml import YAML
 
-    seq = sequence.read_bytes()
-    db = database.read_bytes()
-    return {
-        'sequence_sha256': _sha256(seq),
-        'sequence_semantic_sha256': _semantic_sha256(json.loads(seq)),
-        'collimator_database_sha256': _sha256(db),
-        'collimator_database_semantic_sha256': _semantic_sha256(
-            _canonical_colldb(YAML(typ='safe').load(db.decode('utf-8')))),
-    }
+def lhc_input_hashes(sequence, database):
+    """Named file fingerprints for the Everest physics reference metadata."""
+    flat = input_hashes(sequence, database)
+    files = (('sequence', sequence.name), ('collimator_database', database.name))
+    return dict(hashes={name: flat[f'{kind}_sha256'] for kind, name in files},
+                semantic_hashes={name: flat[f'{kind}_semantic_sha256'] for kind, name in files},
+                semantic_hash_version=flat['semantic_hash_version'])

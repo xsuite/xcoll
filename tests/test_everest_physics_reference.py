@@ -190,6 +190,32 @@ def test_physics_environment_is_informational():
         assert_compatible(ref, dict(new, n=3))
 
 
+def test_physics_file_fingerprints():
+    raw = {'db.yaml': 'a'*64, 'line.json': 'b'*64}
+    semantic = {'db.yaml': 'c'*64, 'line.json': 'd'*64}
+    ref = dict(case='lhc', n=2, input_sha256='particles', hashes=raw,
+               semantic_hashes=semantic, semantic_hash_version=1)
+    new = dict(ref, hashes=dict(raw, **{'db.yaml': 'e'*64}))
+    assert_compatible(ref, new)
+    assert_compatible(new, ref)
+    legacy = {k: v for k, v in ref.items() if not k.startswith('semantic_')}
+    assert_compatible(legacy, ref)
+    assert_compatible(ref, dict(ref, semantic_hash_version=2))
+    for bad in (dict(new, semantic_hash_version=2),
+                dict(new, semantic_hashes=dict(semantic, **{'db.yaml': 'f'*64})),
+                dict(ref, semantic_hashes=dict(semantic, **{'line.json': 'f'*64})),
+                dict(new, input_sha256='different'), dict(new, n=3),
+                legacy | {'hashes': new['hashes']}):
+        with pytest.raises(ValueError, match='Incompatible physical inputs'):
+            assert_compatible(ref, bad)
+    for bad in (dict(ref, semantic_hashes={'db.yaml': 'c'*64}),
+                dict(ref, semantic_hash_version=None),
+                dict(ref, semantic_hash_version=True)):
+        with pytest.raises(ValueError, match='Invalid semantic file fingerprints'):
+            assert_compatible(ref, bad)
+    assert ref['hashes'] == raw and ref['semantic_hashes'] == semantic
+
+
 def test_initial_tracking_location_guard():
     initial = {'initial_at_element': np.array([1, 1]),
                'initial_start_tracking_at_element': np.array(1)}

@@ -60,15 +60,20 @@ def comparison_signature(signature, config):
 def workload_differences(left, right, config):
     """Compare recorded workloads, preferring semantic hashes when available.
 
-    A missing semantic hash in an old record does not invalidate matching raw
-    hashes. Different unrecognised raw hashes remain incompatible unless both
-    semantic hashes are available and agree.
+    Semantic fingerprints are only comparable within the same explicit
+    canonicalisation version. Otherwise fall back to reviewed raw hashes.
     """
     a, b = (comparison_signature(s, config) for s in (left, right))
     keys = a.keys() | b.keys()
+    version = a.get('semantic_hash_version')
+    same_version = (type(version) is int and version > 0
+                    and type(b.get('semantic_hash_version')) is int
+                    and version == b['semantic_hash_version'])
     missing = object()
     differences = []
     for key in sorted(keys):
+        if key == 'semantic_hash_version':
+            continue
         if key.endswith('_semantic_sha256'):
             raw = key.removesuffix('_semantic_sha256') + '_sha256'
             if raw in keys:
@@ -76,7 +81,8 @@ def workload_differences(left, right, config):
         field = key
         if key.endswith('_sha256') and not key.endswith('_semantic_sha256'):
             semantic = key.removesuffix('_sha256') + '_semantic_sha256'
-            if a.get(semantic) is not None and b.get(semantic) is not None:
+            if (same_version and a.get(key) is not None and b.get(key) is not None
+                    and a.get(semantic) is not None and b.get(semantic) is not None):
                 field = semantic
         before, after = a.get(field, missing), b.get(field, missing)
         if before != after:
