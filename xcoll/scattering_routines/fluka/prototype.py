@@ -288,7 +288,9 @@ class FlukaPrototype:
             return None
         if self.is_generic():
             return self._generic_file
-        fedb = xc.fluka.interface.fedb
+        interface = xc.fluka.interface
+        interface._assert_fedb_metadata_current()
+        fedb = interface.fedb
         file = fedb / "prototypes" / f"{self.fedb_series}_{self.fedb_tag}.inp"
         return file.resolve()
 
@@ -693,7 +695,9 @@ class FlukaAssembly(FlukaPrototype):
             return None
         if self.is_generic():
             return self._generic_file
-        fedb = xc.fluka.interface.fedb
+        interface = xc.fluka.interface
+        interface._assert_fedb_metadata_current()
+        fedb = interface.fedb
         file = fedb / "assemblies" / f"{self.fedb_series}_{self.fedb_tag}.lbp"
         return file.resolve()
 
