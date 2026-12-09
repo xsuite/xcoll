@@ -47,7 +47,7 @@ df.to_csv('results/impacts_line.csv', index=False)
 # ============================================
 # With collimator
 # ============================================
-coll = xc.EverestCollimator(length=0.6, jaw=0.0013, material=xc.materials.MolybdenumGraphite, emittance=3.5e-6)
+coll = xc.EverestCollimator(length=0.6, jaw=0.0013, material=xc.materials.MolybdenumGraphite, nemitt_x=3.5e-6, nemitt_y=3.5e-6)
 
 num_part = int(5000)
 x_init   = np.random.normal(loc=1.5e-3, scale=75.e-6, size=num_part)

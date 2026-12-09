@@ -103,18 +103,26 @@ def _get_coll_dct_by_beam(coll, beam):
 class CollimatorDatabase:
 
     def __init__(self, **kwargs):
-        # Get all arguments
-        for key in ['collimator_dict', 'nemitt_x', 'nemitt_y']:
-            if key not in kwargs.keys():
-                raise ValueError(f"CollimatorDatabase is missing required argument '{key}'!")
+        """Accept one emittance form per plane; geometric inputs require beta_gamma_rel."""
+        from .optics import _normalized_emittance, _validate_reference_emittance
+        if 'collimator_dict' not in kwargs:
+            raise ValueError("CollimatorDatabase is missing required argument 'collimator_dict'!")
+        bg = kwargs.get('beta_gamma_rel')
+        emittances = []
+        for plane in ('x', 'y'):
+            nemitt = kwargs.get(f'nemitt_{plane}')
+            gemitt = kwargs.get(f'gemitt_{plane}')
+            value = _normalized_emittance(nemitt, gemitt, bg, plane)
+            if value is None:
+                raise ValueError(f'Need to provide nemitt_{plane} or gemitt_{plane}.')
+            emittances.append(_validate_reference_emittance(value, plane))
 
         self._parse_dict(kwargs['collimator_dict'],
                          kwargs.get('family_dict', {}),
                          kwargs.get('beam', None),
                          kwargs.get('_yaml_merged', False),
                          kwargs.get('ignore_crystals', True))
-        self.nemitt_x = kwargs['nemitt_x']
-        self.nemitt_y = kwargs['nemitt_y']
+        self.nemitt_x, self.nemitt_y = emittances
         self._elements = {}
 
 
@@ -289,24 +297,58 @@ class CollimatorDatabase:
 
 
     @classmethod
-    def from_dict(cls, dct, beam=None, _yaml_merged=False, nemitt_x=None, nemitt_y=None, ignore_crystals=True):
+    def from_dict(cls, dct, beam=None, _yaml_merged=False, nemitt_x=None, nemitt_y=None, ignore_crystals=True, *,
+                  gemitt_x=None, gemitt_y=None, beta_gamma_rel=None):
+        """Load a database with normalized or geometric reference emittances.
+
+        Geometric inputs require ``beta_gamma_rel`` at the reference energy.
+        The database stores normalized emittances as top-level ``nemitt_x``
+        and ``nemitt_y`` keys, including on serialization. The old ``emittance``
+        mapping remains readable with a FutureWarning.
+        Provide only one form per plane.
+        """
+        from .optics import _normalized_emittance, _validate_reference_emittance
+        nemitt_x = _normalized_emittance(nemitt_x, gemitt_x, beta_gamma_rel, 'x')
+        nemitt_y = _normalized_emittance(nemitt_y, gemitt_y, beta_gamma_rel, 'y')
         # We make all keys case-insensitive to avoid confusion between different conventions
         # The families are optional
         fam = {}
         dct = _dict_keys_to_lower(dct)
 
-        # Get the emittance
+        # Translate legacy file metadata on the private, case-normalised copy.
+        if 'emittance' in dct:
+            warnings.warn("The `emittance` key in CollimatorDatabase files is deprecated. "
+                          "Use the top-level keys `nemitt_x` and `nemitt_y` instead.",
+                          FutureWarning, stacklevel=2)
+            if 'nemitt_x' in dct or 'nemitt_y' in dct:
+                raise ValueError("Cannot provide both `emittance` and `nemitt_x`/`nemitt_y`.")
+            legacy = dct.pop('emittance')
+            dct['nemitt_x'], dct['nemitt_y'] = legacy['x'], legacy['y']
+
+        # Remove the metadata before parsing a possibly unwrapped collimator dict.
+        has_file_emittances = 'nemitt_x' in dct or 'nemitt_y' in dct
+        file_x = dct.pop('nemitt_x', None)
+        file_y = dct.pop('nemitt_y', None)
+        if has_file_emittances:
+            file_x = _validate_reference_emittance(file_x, 'x')
+            file_y = _validate_reference_emittance(file_y, 'y')
+            if file_x is None or file_y is None:
+                missing = 'nemitt_x' if file_x is None else 'nemitt_y'
+                raise ValueError(f"Missing {missing} in CollimatorDatabase file.")
+
         if nemitt_x is None and nemitt_y is None:
-            if 'emittance' not in dct.keys():
-                raise ValueError("Missing emittance info! Add 'emittance' as a key to "
-                               + "the CollimatorDatabase file, or specify it as 'nemitt_x' "
-                               + "and 'nemitt_y' to the loader!")
-            nemitt_x = dct['emittance']['x']
-            nemitt_y = dct['emittance']['y']
+            if not has_file_emittances:
+                raise ValueError("Missing emittance info! Add `nemitt_x` and `nemitt_y` "
+                                 "to the CollimatorDatabase file, or specify transverse "
+                                 "emittances to the loader!")
+            nemitt_x, nemitt_y = file_x, file_y
         elif nemitt_x is None or nemitt_y is None:
-            raise ValueError("Need to provide both 'nemitt_x' and 'nemitt_y'!")
-        elif 'emittance' in dct.keys():
-            if dct['emittance']['x'] != nemitt_x or dct['emittance']['y'] != nemitt_y:
+            raise ValueError("Need to provide both transverse emittances (nemitt or gemitt)!")
+        elif has_file_emittances:
+            nemitt_x = _validate_reference_emittance(nemitt_x, 'x')
+            nemitt_y = _validate_reference_emittance(nemitt_y, 'y')
+            if (not np.isclose(file_x, nemitt_x, rtol=1e-12, atol=0)
+                    or not np.isclose(file_y, nemitt_y, rtol=1e-12, atol=0)):
                 raise ValueError("Emittance in CollimatorDatabase file different from "
                                + "'nemitt_x' and 'nemitt_y'!")
 
@@ -451,7 +493,8 @@ class CollimatorDatabase:
         return {
             'families': {name: _serialise_angular_fields(vals)
                          for name, vals in self._family_dict.items()},
-            'emittance': {'x': self.nemitt_x, 'y': self.nemitt_y},
+            'nemitt_x': self.nemitt_x,
+            'nemitt_y': self.nemitt_y,
             'collimators': {name: _serialise_angular_fields(vals)
                             for name, vals in colls.items()}
         }

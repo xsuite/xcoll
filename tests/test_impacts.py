@@ -56,7 +56,7 @@ def test_impacts_from_line(beam, plane, test_context):
 )
 def test_impacts_single_collimator(test_context):
     coll = xc.EverestCollimator(length=0.6, jaw=0.0013, material=xc.materials.MolybdenumGraphite,
-                                emittance=3.5e-6, _context=test_context)
+                                nemitt_x=3.5e-6, nemitt_y=3.5e-6, _context=test_context)
 
     x_init   = np.random.normal(loc=1.5e-3, scale=75.e-6, size=num_part)
     px_init  = np.random.uniform(low=-50.e-6, high=250.e-6, size=num_part)

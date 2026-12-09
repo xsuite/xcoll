@@ -133,8 +133,23 @@ def generate_pencil_on_collimator(line, name, num_particles, *, side='+-', penci
     return part
 
 
-def generate_delta_from_dispersion(line, at_element, *, plane, position_mm, nemitt_x, nemitt_y,
+def generate_delta_from_dispersion(line, at_element, *, plane, position_mm,
+                                   nemitt_x=None, nemitt_y=None, gemitt_x=None, gemitt_y=None,
                                    twiss=None, betatron_cut=0, match_at_front=True):
+    """Generate momentum offsets using the optics at the selected element face.
+
+    Supply one emittance per transverse mode, in normalised or geometric units.
+    """
+    from .optics import _validate_positive_real
+    emittances = {}
+    for mode, nemitt, gemitt in (('x', nemitt_x, gemitt_x), ('y', nemitt_y, gemitt_y)):
+        if nemitt is not None and gemitt is not None:
+            raise ValueError(f'Cannot provide both nemitt_{mode} and gemitt_{mode}.')
+        if nemitt is None and gemitt is None:
+            raise ValueError(f'Provide nemitt_{mode} or gemitt_{mode}.')
+        key, value = ((f'nemitt_{mode}', nemitt) if gemitt is None
+                      else (f'gemitt_{mode}', gemitt))
+        emittances[key] = _validate_positive_real(value, key)
     if line.tracker is None:
         raise ValueError("Need to build tracker first!")
     if not hasattr(betatron_cut, '__iter__'):
@@ -150,11 +165,14 @@ def generate_delta_from_dispersion(line, at_element, *, plane, position_mm, nemi
     if twiss is None:
         twiss = line.twiss()
 
-    beam_sizes = twiss.get_beam_covariance(nemitt_x=nemitt_x, nemitt_y=nemitt_y)
-    beam_sizes = beam_sizes.rows[at_element:f'{at_element}>>1'][f'sigma_{plane}']
-    sigma = beam_sizes[0] if match_at_front else beam_sizes[1]
-    delta  = (position_mm - betatron_cut*sigma - twiss.rows[at_element][plane])
-    delta /= twiss.rows[at_element][f'd{plane}']
+    # Do not pass new keywords on the legacy normalised-only path.
+    beam_sizes = twiss.get_beam_covariance(**emittances)
+    rows = slice(at_element, f'{at_element}>>1')
+    face = 0 if match_at_front else 1
+    sigma = beam_sizes.rows[rows][f'sigma_{plane}'][face]
+    local = twiss.rows[rows]
+    delta = (position_mm - betatron_cut*sigma - local[plane][face])
+    delta /= local[f'd{plane}'][face]
 
     return delta
 

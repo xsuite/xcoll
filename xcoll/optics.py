@@ -122,6 +122,12 @@ def _empty_reference_optics():
                                  index='position')
 
 
+def _validate_positive_real(value, field):
+    if not isinstance(value, Real) or not np.isfinite(value) or value <= 0:
+        raise ValueError(f"The field `{field}` should be finite and positive, but got {value}.")
+    return float(value)
+
+
 def _validate_reference_emittance(value, plane):
     if value is None:
         return None
@@ -293,3 +299,14 @@ def _combine_reference_optics(named_tables):
             if key not in cols:
                 cols.append(key)
     return CollimatorOpticsTable(data, col_names=cols)
+
+
+def _normalized_emittance(nemitt, gemitt, beta_gamma_rel, plane):
+    """Convert a geometric input; callers validate unchanged normalised inputs."""
+    if gemitt is None:
+        return nemitt
+    if nemitt is not None:
+        raise ValueError(f'Cannot provide both nemitt_{plane} and gemitt_{plane}.')
+    bg = _validate_positive_real(beta_gamma_rel, 'beta_gamma_rel')
+    gemitt = _validate_positive_real(gemitt, f'gemitt_{plane}')
+    return _validate_reference_emittance(gemitt * bg, plane)

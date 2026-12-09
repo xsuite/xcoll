@@ -13,7 +13,7 @@ from ..interaction_record import InteractionRecord
 from ..general import _pkg_root
 from ..headers.particle_states import particle_states_src
 from ..optics import (_select_optics_rows, _empty_reference_optics,
-                      _validate_reference_emittance, _UNSET)
+                      _validate_reference_emittance, _normalized_emittance, _UNSET)
 
 
 OPEN_JAW = 3
@@ -77,6 +77,29 @@ def _normalise_angular_kwargs(kwargs, *, jaw_sides=False):
                 value = _convert_angle(value, np.deg2rad)
             kwargs[name + '_rad'] = value
     return kwargs
+
+
+def _split_legacy_emittance(val):
+    if val is None:
+        return None, None
+    if not hasattr(val, '__iter__'):
+        return val, val
+    if len(val) == 1:
+        return val[0], val[0]
+    if len(val) != 2:
+        raise ValueError("Need one or two reference emittances.")
+    return val[0], val[1]
+
+
+def _pop_reference_emittances(kwargs):
+    """Extract pending normalised emittances before Xobjects construction."""
+    if 'emittance' in kwargs:
+        warn("`emittance` is deprecated as an element constructor argument. "
+             "Use `nemitt_x` and `nemitt_y` instead.", FutureWarning, stacklevel=3)
+        if 'nemitt_x' in kwargs or 'nemitt_y' in kwargs:
+            raise ValueError("Cannot provide both `emittance` and `nemitt_x`/`nemitt_y`.")
+        return _split_legacy_emittance(kwargs.pop('emittance'))
+    return kwargs.pop('nemitt_x', None), kwargs.pop('nemitt_y', None)
 
 
 # TODO:
@@ -194,13 +217,14 @@ class BaseBlock(xt.BeamElement):
 
     def to_dict(self, **kwargs):
         out = super().to_dict(**kwargs)
-        # Preserve the existing wire format without accessing a deprecated
-        # property. Reference optics rows themselves are not serialised.
+        # Store only the pending normalised emittances, not the optics rows.
+        # Do not access deprecated element-level properties.
         if hasattr(self, 'reference_optics'):
-            ex = self.reference_optics.nemitt_x
-            ey = self.reference_optics.nemitt_y
-            if ex is not None or ey is not None:
-                out['emittance'] = ex if ex == ey else [ex, ey]
+            ref = self.reference_optics
+            if ref.nemitt_x is not None:
+                out['nemitt_x'] = ref.nemitt_x
+            if ref.nemitt_y is not None:
+                out['nemitt_y'] = ref.nemitt_y
         return out
 
     @property
@@ -349,7 +373,9 @@ class BaseCollimator(BaseBlock):
 
     def __init__(self, **kwargs):
         to_assign = {}
+        reference_emittances = None
         if '_xobject' not in kwargs:
+            reference_emittances = _pop_reference_emittances(kwargs)
             kwargs = _normalise_angular_kwargs(kwargs, jaw_sides=True)
             # Set side
             to_assign['side'] = kwargs.pop('side', 'both')
@@ -425,7 +451,6 @@ class BaseCollimator(BaseBlock):
 
             # Set others
             to_assign['align'] = kwargs.pop('align', 'upstream')
-            to_assign['emittance'] = kwargs.pop('emittance', None)
 
         super().__init__(**kwargs)
         self._align = 'upstream'
@@ -434,11 +459,10 @@ class BaseCollimator(BaseBlock):
         if not hasattr(self, '_optics'):
             self._optics = _empty_reference_optics()
         for key, val in to_assign.items():
-            if key == 'emittance':
-                # Constructor/legacy JSON input is not deprecated.
-                self._set_legacy_emittance(val)
-            else:
-                setattr(self, key, val)
+            setattr(self, key, val)
+        if reference_emittances is not None:
+            ex, ey = reference_emittances
+            self.set_reference_emittance(nemitt_x=ex, nemitt_y=ey)
         self._update_tilts()
         BaseCollimator._verify_consistency(self)
 
@@ -913,13 +937,20 @@ class BaseCollimator(BaseBlock):
         return (len(ref) > 0 and ref.nemitt_x is not None
                 and ref.nemitt_y is not None and ref.beta_gamma_rel is not None)
 
-    def assign_optics(self, *, nemitt_x=None, nemitt_y=None, beta_gamma_rel=None, name=None, twiss=None,
+    def assign_optics(self, *, nemitt_x=None, nemitt_y=None, gemitt_x=None, gemitt_y=None,
+                      beta_gamma_rel=None, name=None, twiss=None,
                       twiss_upstream=None, twiss_downstream=None, reference_optics=None):
         """Assign precomputed optics without accessing a line.
 
         `reference_optics` is a combined or local Xsuite table with position
         labels and s_rel measured from the entrance. `twiss` also accepts a
-        full line Twiss table (with `name`).
+        full line Twiss table (with `name`). ``gemitt_x`` and ``gemitt_y``
+        are geometric alternatives to ``nemitt_x`` and ``nemitt_y``, converted
+        using ``beta_gamma_rel`` (explicit or from the optics metadata).
+        Provide only one form per plane. Only normalised emittances are stored:
+        when assigning optics at a new energy without new emittances, the
+        emittances in the supplied optics (or the stored normalised values if
+        absent) take precedence, not the previous geometric emittances.
         """
         if reference_optics is not None:
             if twiss is not None or twiss_upstream is not None or twiss_downstream is not None:
@@ -940,6 +971,10 @@ class BaseCollimator(BaseBlock):
             if 'beta_gamma_rel' not in metadata:
                 raise ValueError("Need to provide `beta_gamma_rel`.")
             beta_gamma_rel = optics['beta_gamma_rel']
+        if gemitt_x is not None:
+            nemitt_x = _normalized_emittance(nemitt_x, gemitt_x, beta_gamma_rel, 'x')
+        if gemitt_y is not None:
+            nemitt_y = _normalized_emittance(nemitt_y, gemitt_y, beta_gamma_rel, 'y')
         if nemitt_x is None and 'nemitt_x' in metadata:
             nemitt_x = optics['nemitt_x']
         if nemitt_y is None and 'nemitt_y' in metadata:
@@ -961,12 +996,26 @@ class BaseCollimator(BaseBlock):
         self._optics = optics
         self._apply_optics()
 
-    def set_reference_emittance(self, *, nemitt_x=_UNSET, nemitt_y=_UNSET):
+    def set_reference_emittance(self, *, nemitt_x=_UNSET, nemitt_y=_UNSET,
+                               gemitt_x=_UNSET, gemitt_y=_UNSET):
         """Set reference normalised emittances and reapply the current optics.
 
+        Geometric ``gemitt_x``/``gemitt_y`` can be supplied instead of the
+        corresponding normalized input when the reference optics include
+        ``beta_gamma_rel``. Explicit None clears either form.
         Omitted planes are unchanged; None clears a plane. No line or Twiss
         calculation is needed. Without optics rows only metadata is updated.
         """
+        if gemitt_x is not _UNSET or gemitt_y is not _UNSET:
+            if gemitt_x is not _UNSET and nemitt_x is not _UNSET:
+                raise ValueError('Cannot provide both nemitt_x and gemitt_x.')
+            if gemitt_y is not _UNSET and nemitt_y is not _UNSET:
+                raise ValueError('Cannot provide both nemitt_y and gemitt_y.')
+            bg = self.reference_optics.beta_gamma_rel
+            if gemitt_x is not _UNSET:
+                nemitt_x = _normalized_emittance(None, gemitt_x, bg, 'x')
+            if gemitt_y is not _UNSET:
+                nemitt_y = _normalized_emittance(None, gemitt_y, bg, 'y')
         if nemitt_x is _UNSET and nemitt_y is _UNSET:
             return
         ref = self.reference_optics
@@ -976,15 +1025,8 @@ class BaseCollimator(BaseBlock):
         self._apply_optics()
 
     def _set_legacy_emittance(self, val):
-        if val is None:
-            val = [None, None]
-        elif not hasattr(val, '__iter__'):
-            val = [val, val]
-        elif len(val) == 1:
-            val = [val[0], val[0]]
-        if len(val) != 2:
-            raise ValueError("Need one or two reference emittances.")
-        self.set_reference_emittance(nemitt_x=val[0], nemitt_y=val[1])
+        ex, ey = _split_legacy_emittance(val)
+        self.set_reference_emittance(nemitt_x=ex, nemitt_y=ey)
 
     # Private compatibility aliases for existing low-level Python callers.
     # They do not store separate state (zero remains the old unset sentinel).
@@ -1293,8 +1335,9 @@ class BaseCollimator(BaseBlock):
                         longitudinal=longitudinal, longitudinal_betatron_cut=longitudinal_betatron_cut,
                         **kwargs)
 
-    def generate_delta(self, *, plane, position_mm, nemitt_x, nemitt_y, betatron_cut=0,
-                       match_at_front=True, twiss=None):
+    def generate_delta(self, *, plane, position_mm,
+                       nemitt_x=None, nemitt_y=None, gemitt_x=None, gemitt_y=None,
+                       betatron_cut=0, match_at_front=True, twiss=None):
         warn("Element.generate_delta() is deprecated and will be removed in a future release. "
              "Use line.xcoll.collimators.generate_delta(name, ...) instead.",
              FutureWarning, stacklevel=2)
@@ -1302,7 +1345,8 @@ class BaseCollimator(BaseBlock):
             raise ValueError("Collimator is missing a pointer to the line. Use "
                              "line.xcoll.collimators.generate_delta(name, ...) instead.")
         return self._line.xcoll.collimators.generate_delta(self._name, plane=plane,
-                        position_mm=position_mm, nemitt_x=nemitt_x, nemitt_y=nemitt_y, twiss=twiss,
+                        position_mm=position_mm, nemitt_x=nemitt_x, nemitt_y=nemitt_y,
+                        gemitt_x=gemitt_x, gemitt_y=gemitt_y, twiss=twiss,
                         betatron_cut=betatron_cut, match_at_front=match_at_front)
 
     def _verify_consistency(self):
@@ -1429,7 +1473,9 @@ class BaseCrystal(BaseBlock):
 
     def __init__(self, **kwargs):
         to_assign = {}
+        reference_emittances = None
         if '_xobject' not in kwargs:
+            reference_emittances = _pop_reference_emittances(kwargs)
             kwargs = _normalise_angular_kwargs(kwargs)
             # Set side
             to_assign['side'] = kwargs.pop('side', 'left')
@@ -1478,7 +1524,6 @@ class BaseCrystal(BaseBlock):
 
             # Set others
             to_assign['align'] = kwargs.pop('align', 'upstream')
-            to_assign['emittance'] = kwargs.pop('emittance', None)
             kwargs.setdefault('active', True)
             kwargs.setdefault('_sin_y', 0)
             kwargs.setdefault('_cos_y', 1)
@@ -1501,11 +1546,10 @@ class BaseCrystal(BaseBlock):
         if not hasattr(self, '_optics'):
             self._optics = _empty_reference_optics()
         for key, val in to_assign.items():
-            if key == 'emittance':
-                # Constructor/legacy JSON input is not deprecated.
-                self._set_legacy_emittance(val)
-            else:
-                setattr(self, key, val)
+            setattr(self, key, val)
+        if reference_emittances is not None:
+            ex, ey = reference_emittances
+            self.set_reference_emittance(nemitt_x=ex, nemitt_y=ey)
         if self.side == 'right':
             if np.isclose(self._jaw_U, OPEN_JAW):
                 self._jaw_U *= -1

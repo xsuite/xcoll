@@ -178,7 +178,17 @@ class BlowUp(InvalidXcoll):
         self._line = val
 
 
-    def calibrate_by_emittance(self, nemitt, *, twiss=None, beta_gamma_rel=None):
+    def calibrate_by_emittance(self, nemitt=None, *, twiss=None, beta_gamma_rel=None, gemitt=None):
+        """Calibrate using either positive normalised ``nemitt`` or geometric ``gemitt``.
+
+        Geometric inputs need no reference particle. With explicit Twiss and
+        geometric emittance (or beta_gamma_rel), no associated line is needed.
+        """
+        from ..optics import _validate_positive_real
+        if nemitt is not None and gemitt is not None:
+            raise ValueError('Cannot provide both nemitt and gemitt.')
+        if nemitt is None and gemitt is None:
+            raise ValueError('Provide nemitt or gemitt.')
         # The emittance gained per turn of blow up can be calculated as follows:
         #     <px^2> = gamma * eps
         #     gamma * eps = <px^2> = <(px0 + dpx)^2>
@@ -201,20 +211,26 @@ class BlowUp(InvalidXcoll):
         # but when the bunch has had a kick in the previous turn, the bunch is no longer centred
         # around the closed orbit. We can write:
         #     deps = (eps-eps0)/eps0 = 2<px0> dpx/gamma/eps0
-        name = self.name
-        line = self.line
-        if beta_gamma_rel is None:
-            if not hasattr(line, 'particle_ref'):
-                raise ValueError("The provided line has no reference particle. Use the argument `beta_gamma_rel`")
-            beta_gamma_rel = line.particle_ref.gamma0[0]*line.particle_ref.beta0[0]
+        if gemitt is None:
+            nemitt = _validate_positive_real(nemitt, 'nemitt')
+            if beta_gamma_rel is None:
+                particle_ref = getattr(getattr(self, '_line', None), 'particle_ref', None)
+                if particle_ref is None:
+                    raise ValueError("Need a reference particle or explicit `beta_gamma_rel`.")
+                beta_gamma_rel = particle_ref.gamma0[0]*particle_ref.beta0[0]
+            bg = _validate_positive_real(beta_gamma_rel, 'beta_gamma_rel')
+            gemitt = nemitt / bg
+        gemitt = _validate_positive_real(gemitt, 'gemitt')
         if twiss is None:
-            twiss = line.twiss()
-        gamma = twiss.rows[name][f"gam{'x' if self.plane == 'H' else 'y'}"][0]
-        # Asumming a Gaussian beam, we will have shifted all beam beyond 5 sigma with an emittance growth
-        # of around a factor 60. In practive, a ~50x increase is enough due to the covariance terms.
+            twiss = self.line.twiss()
+        gamma = twiss.rows[self.name][f"gam{'x' if self.plane == 'H' else 'y'}"][0]
+        gamma = _validate_positive_real(gamma, 'Courant-Snyder gamma')
+        # Assuming a Gaussian beam, we will have shifted all beam beyond 5 sigma with an emittance growth
+        # of around a factor 60. In practice, a ~50x increase is enough due to the covariance terms.
         # We want to do this slowly, over 1000 turns.
         deps = 50/1000
-        self.calibration = np.sqrt(3*gamma*nemitt/beta_gamma_rel*deps)
+        calibration = np.sqrt(3*gamma*gemitt*deps)
+        self.calibration = _validate_positive_real(calibration, 'calibration')
 
     def activate(self):
         self._active = True
