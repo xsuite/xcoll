@@ -499,3 +499,4 @@ test_version.py::test_version
 test_pytest_memory.py::test_memory_sampler[300-200]
 test_pytest_memory.py::test_memory_sampler[500-500]
 test_pytest_memory.py::test_memory_report
+test_pytest_memory.py::test_memory_without_psutil

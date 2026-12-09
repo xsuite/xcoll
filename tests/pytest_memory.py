@@ -58,12 +58,12 @@ class _MemorySampler:
 def pytest_addoption(parser):
     group = parser.getgroup('xcoll memory profiling')
     group.addoption('--memory', type=int, default=10, metavar='N',
-                    help='Show the N largest per-test RSS increases and retained '
-                         'RSS changes (0: all).')
+                    help='Show the N largest per-test memory increases and retained '
+                         'memory changes (0: all).')
     group.addoption('--memory-min', type=float, default=50, metavar='MiB',
-                    help='Minimum RSS increase or retained RSS to report in the summary.')
+                    help='Minimum memory increase or retained memory to report in the summary.')
     group.addoption('--memory-interval', type=float, default=0.02, metavar='SECONDS',
-                    help='RSS sampling interval per worker (default: 0.02 s).')
+                    help='Memory sampling interval per worker (default: 0.02 s).')
     group.addoption('--no-memory', action='store_true',
                     help='Disable memory profiling and its report columns.')
 
@@ -80,11 +80,16 @@ def pytest_configure(config):
         raise pytest.UsageError('--memory-interval must be finite and positive.')
     try:
         import psutil
-    except ImportError as exc:
-        raise pytest.UsageError('Memory profiling requires psutil. Install '
-                                'xcoll[tests] or use --no-memory.') from exc
+    except ImportError:
+        config._xcoll_memory_unavailable = True
+        return
     config.pluginmanager.register(_MemoryPlugin(psutil.Process(), interval, count, minimum),
                                   'xcoll-memory-profiler')
+
+
+def pytest_report_header(config):
+    if getattr(config, '_xcoll_memory_unavailable', False):
+        return 'Memory profiling disabled: psutil is not installed or could not be imported.'
 
 
 class _MemoryPlugin:
@@ -131,8 +136,8 @@ class _MemoryPlugin:
     def pytest_terminal_summary(self, terminalreporter):
         if not self.results:
             return
-        for key, heading in (('increase', 'largest peak RSS increases'),
-                             ('retained', 'largest retained RSS increases')):
+        for key, heading in (('increase', 'largest memory increases'),
+                             ('retained', 'largest retained memory increases')):
             ranked = sorted(self.results.items(), key=lambda pair: pair[1][key], reverse=True)
             ranked = [(nodeid, mem) for nodeid, mem in ranked if mem[key] >= self.minimum]
             if self.count:
@@ -144,14 +149,14 @@ class _MemoryPlugin:
                 terminalreporter.write_line(
                     f'{mem[key] / _MIB:+9.1f}  '
                     f'(peak {mem["peak"] / _MIB:8.1f})  {nodeid}')
-        terminalreporter.write_sep('=', 'observed peak RSS per worker (MiB)')
+        terminalreporter.write_sep('=', 'peak memory per worker (MiB)')
         for worker, peak in sorted(self.worker_peaks.items()):
             terminalreporter.write_line(f'{peak / _MIB:9.1f}  {worker}')
 
     @pytest.hookimpl(optionalhook=True)
     def pytest_html_results_table_header(self, cells):
-        for key, label in (('peak', 'Peak RSS'), ('increase', 'Peak increase'),
-                           ('retained', 'Retained RSS')):
+        for key, label in (('peak', 'Peak memory'), ('increase', 'Memory increase'),
+                           ('retained', 'Retained memory')):
             cells.append(f'<th class="sortable {key}" data-column-type="{key}">'
                          f'{label} (MiB)</th>')
 
@@ -167,11 +172,11 @@ class _MemoryPlugin:
     def pytest_html_results_table_html(self, report, data):
         memory = self.results.get(report.nodeid)
         if memory is not None:
-            data.append('\nMemory (worker RSS, MiB): '
+            data.append('\nMemory (MiB): '
                         f'initial {memory["initial"] / _MIB:.1f}, '
                         f'peak {memory["peak"] / _MIB:.1f}, '
                         f'final {memory["final"] / _MIB:.1f}, '
-                        f'peak increase {memory["increase"] / _MIB:+.1f}, '
+                        f'increase {memory["increase"] / _MIB:+.1f}, '
                         f'retained {memory["retained"] / _MIB:+.1f}\n')
 
 

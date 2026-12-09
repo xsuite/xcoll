@@ -3,6 +3,7 @@
 # Copyright (c) CERN, 2026.                 #
 # ######################################### #
 
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -46,3 +47,16 @@ def test_memory_report():
     values = [-100 * pm._MIB, -2 * pm._MIB, 0, 9 * pm._MIB, 100 * pm._MIB]
     html = [pm._html_cell('retained', value) for value in values]
     assert html == sorted(html)
+
+
+@pytest.mark.xcother
+def test_memory_without_psutil(monkeypatch):
+    monkeypatch.setitem(sys.modules, 'psutil', None)
+    options = {'--no-memory': False, '--memory': 10, '--memory-min': 50,
+               '--memory-interval': 0.02}
+    registered = []
+    config = SimpleNamespace(getoption=options.__getitem__,
+                             pluginmanager=SimpleNamespace(register=lambda *args: registered.append(args)))
+    pm.pytest_configure(config)
+    assert not registered
+    assert 'Memory profiling disabled' in pm.pytest_report_header(config)
