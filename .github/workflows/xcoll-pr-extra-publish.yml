@@ -4,13 +4,17 @@ on:
   workflow_run:
     workflows: ['Xcoll physics (PR)', 'Xcoll external performance (PR)']
     types: [completed]
+    branches-ignore:
+      - 'release/**'
 
 permissions:
   contents: read
 
 jobs:
   publish:
-    if: github.repository == 'xsuite/xcoll'
+    if: >-
+      github.repository == 'xsuite/xcoll' &&
+      github.event.workflow_run.conclusion != 'skipped'
     runs-on: ubuntu-24.04
     concurrency:
       group: xcoll-history-writer
@@ -69,5 +73,6 @@ jobs:
     permissions:
       contents: read
       actions: read
+      pull-requests: read
       pages: write
       id-token: write
