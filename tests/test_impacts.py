@@ -28,7 +28,7 @@ path = Path(__file__).parent / 'data'
                             [1, 'V'],
                             [2, 'H']], ids=["B1H", "B2V", "B1V", "B2H"])
 def test_impacts_from_line(beam, plane, test_context):
-    env = xt.load(path / f'sequence_lhc_run3_b{beam}.json')
+    env = xt.load(path / f'sequence_lhc_run3_b{beam}.json.gz')
     line = env[f'lhcb{beam}']
     colldb = xc.CollimatorDatabase.from_yaml(path / 'colldb_lhc_run3.yaml', beam=beam)
     colldb.install_everest_collimators(verbose=True, line=line)
@@ -56,7 +56,7 @@ def test_impacts_from_line(beam, plane, test_context):
 )
 def test_impacts_single_collimator(test_context):
     coll = xc.EverestCollimator(length=0.6, jaw=0.0013, material=xc.materials.MolybdenumGraphite,
-                                emittance=3.5e-6, _context=test_context)
+                                nemitt_x=3.5e-6, nemitt_y=3.5e-6, _context=test_context)
 
     x_init   = np.random.normal(loc=1.5e-3, scale=75.e-6, size=num_part)
     px_init  = np.random.uniform(low=-50.e-6, high=250.e-6, size=num_part)
@@ -218,7 +218,7 @@ def _assert_impacts(impacts, expected_types=['Enter Jaw L', 'Enter Jaw R', 'Exit
 
 def _make_impacts_for_frame_tests(columns=None):
     coll = xc.TransparentCollimator(length=4., jaw=[[0.2, 1.0], [-0.9, -0.3]],
-                                    angle=[30, -45], name='TCP')
+                                    angle_rad=np.deg2rad([30, -45]), name='TCP')
     impacts = xc.InteractionRecord(elements=[coll], record_impacts=True,
                                          record_exits=True, capacity=2,
                                          columns=columns)
@@ -275,9 +275,9 @@ def _expected_collimator_frame(data, coll, at):
 
     for ii, shape_id in enumerate(data['shape_id']):
         if shape_id >= 0:
-            sin_y, cos_y, tilt, jaw = coll._sin_yL, coll._cos_yL, coll.tilt_L, coll.jaw_LU
+            sin_y, cos_y, tilt, jaw = coll._sin_yL, coll._cos_yL, coll.tilt_L_rad, coll.jaw_LU
         else:
-            sin_y, cos_y, tilt, jaw = coll._sin_yR, coll._cos_yR, coll.tilt_R, coll.jaw_RU
+            sin_y, cos_y, tilt, jaw = coll._sin_yR, coll._cos_yR, coll.tilt_R_rad, coll.jaw_RU
             if x[ii] != -1:
                 x[ii] = -x[ii]
             if px[ii] != -1:

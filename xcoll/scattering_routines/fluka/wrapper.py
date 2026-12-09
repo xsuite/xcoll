@@ -24,14 +24,18 @@ class FlukaWrapper(BaseWrapper):
     _particle_masses_meta = fluka_masses_meta
     _particle_names_meta = fluka_names_meta
 
+    def _lazy_load_engine(self):
+        self.interface._assert_fedb_metadata_current()
+        super()._lazy_load_engine()
+
     @property
     def assemblies(self):
-        self._lazy_load_interface()
+        self.interface._assert_fedb_metadata_current()
         return FlukaAssemblyAccessor()
 
     @property
     def prototypes(self):
-        self._lazy_load_interface()
+        self.interface._assert_fedb_metadata_current()
         return FlukaPrototypeAccessor()
 
     @property

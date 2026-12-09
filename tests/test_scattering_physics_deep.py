@@ -27,7 +27,7 @@ def test_ionisation_loss():
     num_part = 20_000
     capacity = 2*num_part
     mat = xc.materials.db['MG6403Fc']
-    coll = xc.FlukaCollimator(length=0.6, angle=0, jaw=0.001, material=mat)
+    coll = xc.FlukaCollimator(length=0.6, angle_rad=0, jaw=0.001, material=mat)
     particle_ref = xt.Particles('proton', p0c=6.8e12)
     xc.fluka.engine.particle_ref = particle_ref
     xc.fluka.engine.include_elastic = False
@@ -159,19 +159,19 @@ def test_deep_physics_check(engine, log_impacts, mark_scattered_particles, runni
     if xc_engine.is_running():
         xc_engine.stop(clean=True)
 
-    num_part = 24_000      # When this is changed, need to re-generate input distribution (rm data/{engine}_part_init.json)
+    num_part = 24_000      # When this is changed, need to re-generate input distribution (rm data/{engine}_part_init.json.gz)
     capacity = 4*num_part  # When this is changed, need to re-generate input distribution
     particle_ref = xt.Particles('proton', p0c=6.8e12)
 
     # Prepare collimators, engine, and initial particles
     if engine == 'fluka':
         coll_has_flanges = True
-        coll1 = xc.FlukaCollimator(length=0.6, angle=0,   jaw=0.001,  assembly='hilumi_tcppm')
-        coll2 = xc.FlukaCollimator(length=0.6, angle=123, jaw=0.0005, assembly='hilumi_tcppm')
+        coll1 = xc.FlukaCollimator(length=0.6, angle_rad=0,   jaw=0.001,  assembly='hilumi_tcppm')
+        coll2 = xc.FlukaCollimator(length=0.6, angle_rad=np.deg2rad(123), jaw=0.0005, assembly='hilumi_tcppm')
     elif engine == 'geant4':
         coll_has_flanges = False
-        coll1 = xc.Geant4Collimator(length=0.6, angle=0,   jaw=0.001,  material='MG6403Fc')
-        coll2 = xc.Geant4Collimator(length=0.6, angle=123, jaw=0.0005, material='MG6403Fc')
+        coll1 = xc.Geant4Collimator(length=0.6, angle_rad=0,   jaw=0.001,  material='MG6403Fc')
+        coll2 = xc.Geant4Collimator(length=0.6, angle_rad=np.deg2rad(123), jaw=0.0005, material='MG6403Fc')
     if mark_scattered_particles:
         coll1.mark_scattered_particles = True
         coll2.mark_scattered_particles = True
@@ -187,8 +187,8 @@ def test_deep_physics_check(engine, log_impacts, mark_scattered_particles, runni
     xc_engine.physics_settings()
 
     # Create black absorbers after starting engine so length_front and length_back are known
-    black1 = xc.BlackAbsorber(length=0.6 + coll1.length_front + coll1.length_back, angle=0,   jaw=0.001)
-    black2 = xc.BlackAbsorber(length=0.6 + coll1.length_front + coll1.length_back, angle=123, jaw=0.0005)
+    black1 = xc.BlackAbsorber(length=0.6 + coll1.length_front + coll1.length_back, angle_rad=0,   jaw=0.001)
+    black2 = xc.BlackAbsorber(length=0.6 + coll1.length_front + coll1.length_back, angle_rad=np.deg2rad(123), jaw=0.0005)
 
     if log_impacts:
         impacts = xc.InteractionRecord(elements=[coll1, coll2], record_impacts=True)
@@ -396,7 +396,7 @@ def test_deep_physics_check(engine, log_impacts, mark_scattered_particles, runni
     mask_coll2 = part.at_element == 1
     mask_surv  = part.at_element == 2
     mask_original = part.particle_id < num_part
-    _ang = np.radians(coll2.angle)
+    _ang = coll2.angle_rad
     mask_hit_coll2  = part_mid.y >= np.tan(_ang - np.pi/2) * (part_mid.x - coll2.jaw_L*np.cos(_ang)) + coll2.jaw_L*np.sin(_ang)
     mask_hit_coll2 |= part_mid.y <= np.tan(_ang - np.pi/2) * (part_mid.x - coll2.jaw_R*np.cos(_ang)) + coll2.jaw_R*np.sin(_ang)
     mask_hit_coll2 |= part_mid.y + 0.6*part_mid.py >= np.tan(_ang - np.pi/2) * (part_mid.x + 0.6*part_mid.px - coll2.jaw_L*np.cos(_ang)) + coll2.jaw_L*np.sin(_ang)
@@ -563,7 +563,7 @@ def _create_masked_particles(num_part, capacity, engine, coll_has_flanges):
     ])
 
     # Coordinates
-    init_file = Path(f'data/{engine}_part_init.json')
+    init_file = Path(f'data/{engine}_part_init.json.gz')
     if init_file.exists():
         part = xt.Particles.from_dict(xc.json.json_load(init_file))
 

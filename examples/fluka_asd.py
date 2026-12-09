@@ -61,7 +61,7 @@ def async_beam_dump_per_turn(sync=False, oprefire=False, aprefire=False,
 # ===========
 
 # Load from json
-env = xt.load(path_in / 'machines' / f'lhc_run3_b{beam}.json')
+env = xt.load(path_in / 'machines' / f'lhc_run3_b{beam}.json.gz')
 line = env[f'lhcb{beam}']
 
 

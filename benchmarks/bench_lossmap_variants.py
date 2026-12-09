@@ -5,7 +5,6 @@ model preparation, and particle copies are deliberately excluded from timing.
 The physical input population is identical in every measured round.
 """
 
-import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +13,11 @@ import xobjects as xo
 import xtrack as xt
 import xcoll as xc
 
+try:
+    from .input_hashes import input_hashes
+except ImportError:
+    from input_hashes import input_hashes
+
 DATA = Path(__file__).resolve().parents[1] / 'tests' / 'data'
 
 
@@ -21,7 +25,7 @@ DATA = Path(__file__).resolve().parents[1] / 'tests' / 'data'
 @pytest.mark.benchmark(group='LHC Run 3 | analysis')
 def bench_lhc_lossmap_without_interpolation(benchmark):
     """LossMap construction for 3k B1 particles/3 turns, interpolation disabled."""
-    sequence = DATA / 'sequence_lhc_run3_b1.json'
+    sequence = DATA / 'sequence_lhc_run3_b1.json.gz'
     database = DATA / 'colldb_lhc_run3_ir7.yaml'
     if not sequence.is_file() or not database.is_file():
         pytest.skip('LHC Run 3 datasets not available')
@@ -89,7 +93,6 @@ def bench_lhc_lossmap_without_interpolation(benchmark):
         'physics_case': 'lossmap-without-interpolation',
         'reference_collimator_losses': int(reference.num_collimator_losses),
         'reference_aperture_losses': int(reference.num_aperture_losses),
-        'sequence_sha256': hashlib.sha256(sequence.read_bytes()).hexdigest(),
-        'collimator_database_sha256': hashlib.sha256(database.read_bytes()).hexdigest(),
+        **input_hashes(sequence, database),
         'timed': 'xc.LossMap(..., interpolation=False)',
     })

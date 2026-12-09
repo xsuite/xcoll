@@ -63,7 +63,7 @@ def test_lossmap(engine, beam, plane, npart, interpolation, ignore_crystals, ide
         num_turns = 5
         capacity = None
 
-    env = xt.load(path / f'sequence_lhc_run3_b{beam}.json')
+    env = xt.load(path / f'sequence_lhc_run3_b{beam}.json.gz')
     line = env[f'lhcb{beam}']
     colldb = xc.CollimatorDatabase.from_yaml(path / f'colldb_lhc_run3_ir7.yaml',
                                     beam=beam, ignore_crystals=ignore_crystals)

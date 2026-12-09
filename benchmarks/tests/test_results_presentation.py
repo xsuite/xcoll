@@ -43,7 +43,10 @@ def test_nonstandard_names_and_physics_marker(tmp_path):
     assert "stroke:'#15283b','stroke-width':2.6" in dashboard
     assert "[null,'physics changed (X)',false,true]" in dashboard
     assert "'heatmap-saturation-hatch'" in dashboard
-    assert "stroke:'#000','stroke-opacity':.3" in dashboard
+    assert "stroke:'#e2e8ef'" in dashboard
+    assert "'stroke-opacity':.7,'stroke-width':2.2" in dashboard
+    assert "stroke:'#101720'" in dashboard
+    assert "'stroke-opacity':.65,'stroke-width':1.15" in dashboard
     assert "dot.style.backgroundColor=c" in dashboard
     assert "dot.textContent='×'" in dashboard
 

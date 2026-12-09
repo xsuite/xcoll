@@ -5,10 +5,16 @@ workload_fields = [
   'protocol', 'particles', 'turns', 'crystals', 'beam', 'plane',
   'interpolation_m', 'physics_case', 'geometry', 'tilt_radians',
   'sequence_sha256', 'collimator_database_sha256',
+  'sequence_semantic_sha256', 'collimator_database_semantic_sha256', 'semantic_hash_version',
   'coordinate_seed', 'particle_seed', 'phase',
   'engine', 'material', 'planes', 'individual_kicks',
   'sweep_per_turn_hz', 'fresh_interpreter',
 ]
+
+[comparison.raw_hash_aliases]
+# IR7 colldb: the only change is emittance: {x, y} -> nemitt_x, nemitt_y.
+# Keep old runs comparable without changing the raw hashes in their records.
+"10fb6746913e508d12f758d7596221b5ec3d8656eed96bd41ef2373acfd00989" = "b136c1733c79b0f1438b4d041ec3ab75b6a85a8196663caabf9eacfaebe8272e"
 
 [observables.lost_fraction]
 source = 'lost_fraction'

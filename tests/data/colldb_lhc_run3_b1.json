@@ -138,10 +138,8 @@
       "parking": 0.025
     }
   },
-  "emittance":  {
-    "x": 3.5e-6,
-    "y": 3.5e-6
-  },
+  "nemitt_x": 3.5e-6,
+  "nemitt_y": 3.5e-6,
   "Collimators": {
     "tcl.4r1.b1": {
       "family": "TCL4",

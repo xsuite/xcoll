@@ -17,7 +17,7 @@ from _common_api import all_engine_params
 
 jaws = [0.001, [0.0013, -0.002789], [-1.2e-6, -3.2e-3], [3.789e-3, 4.678e-7]]
 jaw_ids = ['symmetric', 'asymmetric', 'negative', 'positive']
-angles = [0, 90, 127.5]
+angles = np.deg2rad([0, 90, 127.5])
 tilts = [0, [2.2e-6, 1.3e-6], [1.9e-6, -2.7e-6]]
 tilt_ids = ['no_tilt', 'positive_tilt', 'pos_neg_tilt']
 
@@ -44,7 +44,7 @@ def test_positions(engine, jaw, angle, tilt):
         x_dim = 0.05
         y_dim = 0.05
         exact_drift = False
-        coll = xc.EverestCollimator(length=length, jaw=jaw, angle=angle, tilt=tilt, material=material)
+        coll = xc.EverestCollimator(length=length, jaw=jaw, angle_rad=angle, tilt_rad=tilt, material=material)
 
     elif engine == "fluka":
         num_part = 5000
@@ -56,7 +56,7 @@ def test_positions(engine, jaw, angle, tilt):
         exact_drift = True
         if xc.fluka.engine.is_running():
             xc.fluka.engine.stop(clean=True)
-        coll = xc.FlukaCollimator(length=length, jaw=jaw, angle=angle, tilt=tilt,  material=material)
+        coll = xc.FlukaCollimator(length=length, jaw=jaw, angle_rad=angle, tilt_rad=tilt,  material=material)
         xc.fluka.engine.particle_ref = particle_ref
         xc.fluka.engine.start(elements=coll, verbose=True)
         particle_ref = xc.fluka.engine.particle_ref
@@ -71,7 +71,7 @@ def test_positions(engine, jaw, angle, tilt):
         exact_drift = True
         if xc.geant4.engine.is_running():
             xc.geant4.engine.stop(clean=True)
-        coll = xc.Geant4Collimator(length=length, jaw=jaw, angle=angle, tilt=tilt, material=material)
+        coll = xc.Geant4Collimator(length=length, jaw=jaw, angle_rad=angle, tilt_rad=tilt, material=material)
         xc.geant4.engine.particle_ref = particle_ref
         xc.geant4.engine.start(elements=coll, relative_energy_cut=0.1, verbose=True)
         particle_ref = xc.geant4.engine.particle_ref
@@ -161,8 +161,8 @@ def _generate_particles(coll, num_part, particle_ref, _capacity=None, jaw_band=1
     else:
         y = np.zeros_like(x)
 
-    x_new = np.cos(np.deg2rad(coll.angle))*x - np.sin(np.deg2rad(coll.angle))*y
-    y_new = np.sin(np.deg2rad(coll.angle))*x + np.cos(np.deg2rad(coll.angle))*y
+    x_new = np.cos(coll.angle_rad)*x - np.sin(coll.angle_rad)*y
+    y_new = np.sin(coll.angle_rad)*x + np.cos(coll.angle_rad)*y
     if delta_spread > 0.:
         delta = np.random.uniform(-delta_spread, delta_spread, size=len(x_new))
     else:
@@ -181,8 +181,8 @@ def _generate_particles(coll, num_part, particle_ref, _capacity=None, jaw_band=1
             pz = np.sqrt((1. + delta)**2 - px**2 - py**2)
         else:
             pz = 1. + delta
-        px_new = np.cos(np.deg2rad(coll.angle))*px - np.sin(np.deg2rad(coll.angle))*py
-        py_new = np.sin(np.deg2rad(coll.angle))*px + np.cos(np.deg2rad(coll.angle))*py
+        px_new = np.cos(coll.angle_rad)*px - np.sin(coll.angle_rad)*py
+        py_new = np.sin(coll.angle_rad)*px + np.cos(coll.angle_rad)*py
     else:
         px = 0; py = 0; pz = 1; px_new = 0; py_new = 0
     part_init = xp.build_particles(x=x_new, y=y_new, px=px_new, py=py_new, delta=delta,
@@ -260,10 +260,10 @@ def _plot_jaws(coll, part_init, part, expected_hit_ids, expected_not_hit_ids, mo
     expected_and_hit = list(set(expected_hit_ids) & set(hit_ids))
     not_expected_and_not_hit = list(set(expected_not_hit_ids) & set(not_hit_ids))
 
-    x = np.cos(np.deg2rad(coll.angle))*part_init.x + np.sin(np.deg2rad(coll.angle))*part_init.y
-    y = - np.sin(np.deg2rad(coll.angle))*part_init.x + np.cos(np.deg2rad(coll.angle))*part_init.y
-    px = np.cos(np.deg2rad(coll.angle))*part_init.px + np.sin(np.deg2rad(coll.angle))*part_init.py
-    py = - np.sin(np.deg2rad(coll.angle))*part_init.px + np.cos(np.deg2rad(coll.angle))*part_init.py
+    x = np.cos(coll.angle_rad)*part_init.x + np.sin(coll.angle_rad)*part_init.y
+    y = - np.sin(coll.angle_rad)*part_init.x + np.cos(coll.angle_rad)*part_init.y
+    px = np.cos(coll.angle_rad)*part_init.px + np.sin(coll.angle_rad)*part_init.py
+    py = - np.sin(coll.angle_rad)*part_init.px + np.cos(coll.angle_rad)*part_init.py
 
     fig, ax = plt.subplots(2, 2, figsize=(14, 8))
     for i, arr in enumerate([[x, y], [x, px], [y, py], [part_init.zeta, part_init.delta]]):

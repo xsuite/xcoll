@@ -222,16 +222,16 @@ def test_optics_api_and_element_methods(make_line, monkeypatch):
         standalone_crystal.assign_optics(twiss=optics, beta_gamma_rel=1.,
                                          nemitt_x=2.5e-6, nemitt_y=3.5e-6)
         standalone_crystal.align_to_beam_divergence()
-        assert standalone_crystal.tilt == pytest.approx(
+        assert standalone_crystal.tilt_rad == pytest.approx(
             standalone_crystal.divergence * standalone_crystal.gap, abs=5.1e-11)
 
         crystal.gap = 6.
         api.align_to_beam_divergence(names='crystal')
         expected_tilt = crystal.divergence * crystal.gap
-        assert crystal.tilt == pytest.approx(expected_tilt, abs=5.1e-11)
-        crystal.tilt = 0.
+        assert crystal.tilt_rad == pytest.approx(expected_tilt, abs=5.1e-11)
+        crystal.tilt_rad = 0.
         api.align_to_beam_divergence()
-        assert crystal.tilt == pytest.approx(expected_tilt, abs=5.1e-11)
+        assert crystal.tilt_rad == pytest.approx(expected_tilt, abs=5.1e-11)
         assert len(twiss_calls) == 1
         # Extra interior positions are supported, and do not change jaw/gap.
         jaw = coll.jaw
@@ -333,7 +333,7 @@ def test_optics_at_positions_drift():
 def test_reference_emittance(cls):
     with warnings.catch_warnings():
         warnings.filterwarnings('error', category=FutureWarning)
-        coll = cls(length=0.6, gap=6., emittance=2.5e-6)
+        coll = cls(length=0.6, gap=6., nemitt_x=2.5e-6, nemitt_y=2.5e-6)
         ref = coll.reference_optics
         assert isinstance(ref, xt.Table)
         assert len(ref) == 0
@@ -401,9 +401,11 @@ def test_reference_emittance(cls):
         coll.set_reference_emittance(nemitt_y=None)
         assert not coll.optics_ready()
         assert coll.reference_optics.nemitt_y is None
-        # Serialise the legacy emittance field; assigned optics rows are
-        # deliberately not serialised. Check a pending partial round-trip.
-        assert coll.to_dict()['emittance'] == [1e-5, None]
+        # Assigned optics rows are deliberately not serialised.
+        # Check a pending partial round-trip using explicit per-plane keys.
+        assert coll.to_dict()['nemitt_x'] == 1e-5
+        assert coll.to_dict().get('nemitt_y') is None
+        assert 'emittance' not in coll.to_dict()
         pending = cls(length=0.6, gap=6.)
         pending.set_reference_emittance(nemitt_x=1e-5)
         restored = cls.from_dict(pending.to_dict())

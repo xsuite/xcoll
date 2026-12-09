@@ -3,6 +3,7 @@
 # Copyright (c) CERN, 2024.                 #
 # ######################################### #
 
+import gzip
 import json
 import pytest
 from pathlib import Path
@@ -164,7 +165,7 @@ def _track_collimator(name, atolx=3e-9, atoly=3e-9, atolpx=5e-9, atolpy=5e-9, at
         _context = xo.ContextCpu()
 #     _context._cffi_verbose = True
 #     _context._compile_kernels_info = False
-    with open(Path(path, 'initial.json'), 'r') as fid:
+    with gzip.open(Path(path, 'initial.json.gz'), 'rt', encoding='utf-8') as fid:
         part = xp.Particles.from_dict(json.load(fid), _context=_context)
     with open(Path(path, 'Collimators', name+'.json'), 'r') as fid:
         colldict = json.load(fid)
@@ -178,7 +179,7 @@ def _track_collimator(name, atolx=3e-9, atoly=3e-9, atolpx=5e-9, atolpy=5e-9, at
 #     coll.compile_kernels(particles_class=xp.Particles, save_source_as='test.c')
     coll.track(part)
     part.sort(interleave_lost_particles=True)
-    with open(Path(path, 'Ref',name+'.json'), 'r') as fid:
+    with gzip.open(Path(path, 'Ref',name+'.json.gz'), 'rt', encoding='utf-8') as fid:
         part_ref = xp.Particles.from_dict(json.load(fid))
     part_ref.sort(interleave_lost_particles=True)
     # for p, pref, pid in zip(part.x[part.state>0],     part_ref.x[part_ref.state>0], part.particle_id[part.state>0]):

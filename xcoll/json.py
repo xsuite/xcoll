@@ -3,6 +3,9 @@
 # Copyright (c) CERN, 2026.                 #
 # ######################################### #
 
+import gzip
+import os
+
 import numpy as np
 
 import xobjects as xo
@@ -15,13 +18,20 @@ except (ImportError, ModuleNotFoundError):
 import json as stdjson
 
 
+def _json_open(path, mode, **kwargs):
+    opener = gzip.open if os.fsdecode(path).endswith(".gz") else open
+    if "b" not in mode and "t" not in mode:
+        mode += "t"
+    return opener(path, mode, **kwargs)
+
+
 def json_load(path):
     try:
         if orjson is None:
-            with open(path, "r", encoding="utf-8") as fp:
+            with _json_open(path, "r", encoding="utf-8") as fp:
                 return stdjson.load(fp)
         else:
-            with open(path, "rb") as fp:
+            with _json_open(path, "rb") as fp:
                 return orjson.loads(fp.read())
     except FileNotFoundError:
         raise FileNotFoundError(f"File {path} not found.") from None
@@ -29,7 +39,7 @@ def json_load(path):
 
 def json_dump(obj, path, *, indent=None):
     if orjson is None:
-        with open(path, "w", encoding="utf-8") as fp:
+        with _json_open(path, "w", encoding="utf-8") as fp:
             stdjson.dump(obj, fp, indent=indent, cls=xo.JEncoder)
     else:
         # orjson ignores `indent`; use OPT_INDENT_2 for pretty
@@ -40,7 +50,7 @@ def json_dump(obj, path, *, indent=None):
         except TypeError:
             # Fallback: convert ndarrays (incl. string/object) to lists
             bdata = orjson.dumps(obj, option=opt, default=_orjson_default)
-        with open(path, "wb") as fp:
+        with _json_open(path, "wb") as fp:
             fp.write(bdata)
 
 
