@@ -55,9 +55,8 @@ families:
   # Physics debris in ALICE (only for ions)
   - &TCLD {<<: *ALL, gap: null, stage: tertiary, material: Iner, length: 0.6, angle: 0}
 
-emittance:
-  x: 3.5e-6
-  y: 3.5e-6
+nemitt_x: 3.5e-6
+nemitt_y: 3.5e-6
 
 collimators:
   b1:

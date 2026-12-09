@@ -243,7 +243,9 @@ class CollimatorDatabase:
         """Load a database with normalized or geometric reference emittances.
 
         Geometric inputs require ``beta_gamma_rel`` at the reference energy.
-        The database stores normalized emittances, including on serialization.
+        The database stores normalized emittances as top-level ``nemitt_x``
+        and ``nemitt_y`` keys, including on serialization. The old ``emittance``
+        mapping remains readable with a FutureWarning.
         Provide only one form per plane.
         """
         from .optics import _normalized_emittance, _validate_reference_emittance
@@ -254,25 +256,39 @@ class CollimatorDatabase:
         fam = {}
         dct = _dict_keys_to_lower(dct)
 
-        # Get the emittance
+        # Translate legacy file metadata on the private, case-normalised copy.
+        if 'emittance' in dct:
+            warnings.warn("The `emittance` key in CollimatorDatabase files is deprecated. "
+                          "Use the top-level keys `nemitt_x` and `nemitt_y` instead.",
+                          FutureWarning, stacklevel=2)
+            if 'nemitt_x' in dct or 'nemitt_y' in dct:
+                raise ValueError("Cannot provide both `emittance` and `nemitt_x`/`nemitt_y`.")
+            legacy = dct.pop('emittance')
+            dct['nemitt_x'], dct['nemitt_y'] = legacy['x'], legacy['y']
+
+        # Remove the metadata before parsing a possibly unwrapped collimator dict.
+        has_file_emittances = 'nemitt_x' in dct or 'nemitt_y' in dct
+        file_x = dct.pop('nemitt_x', None)
+        file_y = dct.pop('nemitt_y', None)
+        if has_file_emittances:
+            file_x = _validate_reference_emittance(file_x, 'x')
+            file_y = _validate_reference_emittance(file_y, 'y')
+            if file_x is None or file_y is None:
+                missing = 'nemitt_x' if file_x is None else 'nemitt_y'
+                raise ValueError(f"Missing {missing} in CollimatorDatabase file.")
+
         if nemitt_x is None and nemitt_y is None:
-            if 'emittance' not in dct.keys():
-                raise ValueError("Missing emittance info! Add 'emittance' as a key to "
-                               + "the CollimatorDatabase file, or specify it as 'nemitt_x' "
-                               + "and 'nemitt_y' to the loader!")
-            nemitt_x = dct['emittance']['x']
-            nemitt_y = dct['emittance']['y']
+            if not has_file_emittances:
+                raise ValueError("Missing emittance info! Add `nemitt_x` and `nemitt_y` "
+                                 "to the CollimatorDatabase file, or specify transverse "
+                                 "emittances to the loader!")
+            nemitt_x, nemitt_y = file_x, file_y
         elif nemitt_x is None or nemitt_y is None:
             raise ValueError("Need to provide both transverse emittances (nemitt or gemitt)!")
-        elif 'emittance' in dct.keys():
-            # Validate both representations before comparing. The constructor
-            # also validates the final values, including file-only inputs.
+        elif has_file_emittances:
             nemitt_x = _validate_reference_emittance(nemitt_x, 'x')
             nemitt_y = _validate_reference_emittance(nemitt_y, 'y')
-            file_x = _validate_reference_emittance(dct['emittance']['x'], 'x')
-            file_y = _validate_reference_emittance(dct['emittance']['y'], 'y')
-            if (file_x is None or file_y is None
-                    or not np.isclose(file_x, nemitt_x, rtol=1e-12, atol=0)
+            if (not np.isclose(file_x, nemitt_x, rtol=1e-12, atol=0)
                     or not np.isclose(file_y, nemitt_y, rtol=1e-12, atol=0)):
                 raise ValueError("Emittance in CollimatorDatabase file different from "
                                + "'nemitt_x' and 'nemitt_y'!")
@@ -417,7 +433,8 @@ class CollimatorDatabase:
                         colls[coll][kk] = vv
         return {
             'families': self._family_dict,
-            'emittance': {'x': self.nemitt_x, 'y': self.nemitt_y},
+            'nemitt_x': self.nemitt_x,
+            'nemitt_y': self.nemitt_y,
             'collimators': colls
         }
 

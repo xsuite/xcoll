@@ -52,9 +52,8 @@ families:
   #- &IRIS    { <<: *ALL,  gap: xxx,  stage: xxx, material: black, length: xxx, angle: xxx, assembly: xxx}
   #- &VELO    { <<: *ALL,  gap: xxx,  stage: xxx, material: black, length: 0.8, angle: xxx, assembly: xxx}
 
-emittance:
-  x: 2.5e-6
-  y: 2.5e-6
+nemitt_x: 2.5e-6
+nemitt_y: 2.5e-6
 
 collimators:
   b1:

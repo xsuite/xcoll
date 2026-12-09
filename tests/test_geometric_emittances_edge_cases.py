@@ -115,8 +115,8 @@ def database_data():
 
 def test_database_constructor_and_roundtrip(database_data, tmp_path):
     data = database_data
-    ex, ey = data['emittance']['x'], data['emittance']['y']
-    db = xc.CollimatorDatabase(collimator_dict=data['collimators'],
+    ex, ey = data['nemitt_x'], data['nemitt_y']
+    db = xc.CollimatorDatabase(collimator_dict=data['Collimators'],
                                family_dict=data.get('families', {}),
                                gemitt_x=ex/2.3, nemitt_y=ey, beta_gamma_rel=2.3)
     assert db.nemitt_x == pytest.approx(ex)
@@ -142,12 +142,12 @@ def test_database_constructor_and_roundtrip(database_data, tmp_path):
 @pytest.mark.parametrize('bad', [None, 0., -1., np.nan, np.inf])
 def test_invalid_database_emittance(database_data, bad):
     data = database_data
-    ey = data['emittance']['y']
-    data['emittance']['x'] = bad
+    ey = data['nemitt_y']
+    data['nemitt_x'] = bad
     with pytest.raises(ValueError, match='nemitt_x'):
         xc.CollimatorDatabase.from_dict(data)
     with pytest.raises(ValueError, match='nemitt_x'):
-        xc.CollimatorDatabase(collimator_dict=data['collimators'],
+        xc.CollimatorDatabase(collimator_dict=data['Collimators'],
                               family_dict=data.get('families', {}), nemitt_x=bad, nemitt_y=ey)
 
 

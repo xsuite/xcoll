@@ -20,6 +20,29 @@ OPEN_JAW = 3
 OPEN_GAP = 999
 
 
+def _split_legacy_emittance(val):
+    if val is None:
+        return None, None
+    if not hasattr(val, '__iter__'):
+        return val, val
+    if len(val) == 1:
+        return val[0], val[0]
+    if len(val) != 2:
+        raise ValueError("Need one or two reference emittances.")
+    return val[0], val[1]
+
+
+def _pop_reference_emittances(kwargs):
+    """Extract pending normalised emittances before Xobjects construction."""
+    if 'emittance' in kwargs:
+        warn("`emittance` is deprecated as an element constructor argument. "
+             "Use `nemitt_x` and `nemitt_y` instead.", FutureWarning, stacklevel=3)
+        if 'nemitt_x' in kwargs or 'nemitt_y' in kwargs:
+            raise ValueError("Cannot provide both `emittance` and `nemitt_x`/`nemitt_y`.")
+        return _split_legacy_emittance(kwargs.pop('emittance'))
+    return kwargs.pop('nemitt_x', None), kwargs.pop('nemitt_y', None)
+
+
 # TODO:
 #      We want these elements to behave as if 'iscollective = True' when doing twiss etc (because they would ruin the CO),
 #      but as if 'iscollective = False' for normal tracking as it is natively in C...
@@ -135,13 +158,14 @@ class BaseBlock(xt.BeamElement):
 
     def to_dict(self, **kwargs):
         out = super().to_dict(**kwargs)
-        # Preserve the existing wire format without accessing a deprecated
-        # property. Reference optics rows themselves are not serialised.
+        # Store only the pending normalised emittances, not the optics rows.
+        # Do not access deprecated element-level properties.
         if hasattr(self, 'reference_optics'):
-            ex = self.reference_optics.nemitt_x
-            ey = self.reference_optics.nemitt_y
-            if ex is not None or ey is not None:
-                out['emittance'] = ex if ex == ey else [ex, ey]
+            ref = self.reference_optics
+            if ref.nemitt_x is not None:
+                out['nemitt_x'] = ref.nemitt_x
+            if ref.nemitt_y is not None:
+                out['nemitt_y'] = ref.nemitt_y
         return out
 
     @property
@@ -285,7 +309,9 @@ class BaseCollimator(BaseBlock):
 
     def __init__(self, **kwargs):
         to_assign = {}
+        reference_emittances = None
         if '_xobject' not in kwargs:
+            reference_emittances = _pop_reference_emittances(kwargs)
             # Set side
             to_assign['side'] = kwargs.pop('side', 'both')
 
@@ -360,7 +386,6 @@ class BaseCollimator(BaseBlock):
 
             # Set others
             to_assign['align'] = kwargs.pop('align', 'upstream')
-            to_assign['emittance'] = kwargs.pop('emittance', None)
 
         super().__init__(**kwargs)
         self._align = 'upstream'
@@ -369,11 +394,10 @@ class BaseCollimator(BaseBlock):
         if not hasattr(self, '_optics'):
             self._optics = _empty_reference_optics()
         for key, val in to_assign.items():
-            if key == 'emittance':
-                # Constructor/legacy JSON input is not deprecated.
-                self._set_legacy_emittance(val)
-            else:
-                setattr(self, key, val)
+            setattr(self, key, val)
+        if reference_emittances is not None:
+            ex, ey = reference_emittances
+            self.set_reference_emittance(nemitt_x=ex, nemitt_y=ey)
         self._update_tilts()
         BaseCollimator._verify_consistency(self)
 
@@ -829,15 +853,8 @@ class BaseCollimator(BaseBlock):
         self._apply_optics()
 
     def _set_legacy_emittance(self, val):
-        if val is None:
-            val = [None, None]
-        elif not hasattr(val, '__iter__'):
-            val = [val, val]
-        elif len(val) == 1:
-            val = [val[0], val[0]]
-        if len(val) != 2:
-            raise ValueError("Need one or two reference emittances.")
-        self.set_reference_emittance(nemitt_x=val[0], nemitt_y=val[1])
+        ex, ey = _split_legacy_emittance(val)
+        self.set_reference_emittance(nemitt_x=ex, nemitt_y=ey)
 
     # Private compatibility aliases for existing low-level Python callers.
     # They do not store separate state (zero remains the old unset sentinel).
@@ -1283,7 +1300,9 @@ class BaseCrystal(BaseBlock):
 
     def __init__(self, **kwargs):
         to_assign = {}
+        reference_emittances = None
         if '_xobject' not in kwargs:
+            reference_emittances = _pop_reference_emittances(kwargs)
             # Set side
             to_assign['side'] = kwargs.pop('side', 'left')
 
@@ -1331,7 +1350,6 @@ class BaseCrystal(BaseBlock):
 
             # Set others
             to_assign['align'] = kwargs.pop('align', 'upstream')
-            to_assign['emittance'] = kwargs.pop('emittance', None)
             kwargs.setdefault('active', True)
             kwargs.setdefault('_sin_y', 0)
             kwargs.setdefault('_cos_y', 1)
@@ -1354,11 +1372,10 @@ class BaseCrystal(BaseBlock):
         if not hasattr(self, '_optics'):
             self._optics = _empty_reference_optics()
         for key, val in to_assign.items():
-            if key == 'emittance':
-                # Constructor/legacy JSON input is not deprecated.
-                self._set_legacy_emittance(val)
-            else:
-                setattr(self, key, val)
+            setattr(self, key, val)
+        if reference_emittances is not None:
+            ex, ey = reference_emittances
+            self.set_reference_emittance(nemitt_x=ex, nemitt_y=ey)
         if self.side == 'right':
             if np.isclose(self._jaw_U, OPEN_JAW):
                 self._jaw_U *= -1

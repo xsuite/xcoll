@@ -40,14 +40,14 @@ def test_collimator_geometric_optics(cls):
 
 def test_database_geometric_emittances():
     data = json.loads((Path(__file__).parent / 'data/colldb_lhc_run3_b1.json').read_text())
-    ex, ey = data['emittance']['x'], data['emittance']['y']
+    ex, ey = data['nemitt_x'], data['nemitt_y']
     bg = 2.3
     original = xc.CollimatorDatabase.from_dict(data)
     geometric = xc.CollimatorDatabase.from_dict(data, gemitt_x=ex/bg,
                                                 gemitt_y=ey/bg, beta_gamma_rel=bg)
     assert geometric.nemitt_x == pytest.approx(original.nemitt_x)
     assert geometric.nemitt_y == pytest.approx(original.nemitt_y)
-    without_emittance = {k: v for k, v in data.items() if k != 'emittance'}
+    without_emittance = {k: v for k, v in data.items() if k not in ('nemitt_x', 'nemitt_y')}
     mixed = xc.CollimatorDatabase.from_dict(without_emittance, gemitt_x=ex/bg,
                                             nemitt_y=ey, beta_gamma_rel=bg)
     assert mixed.nemitt_x == pytest.approx(ex)

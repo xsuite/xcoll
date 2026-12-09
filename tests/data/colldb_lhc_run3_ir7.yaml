@@ -8,9 +8,8 @@ Families:
   - &TCSG7   { <<: *ALL,  gap: 6.5,   stage: secondary,  material: CFC,   length: 1,     assembly: 'lhc_tcsg',  tip_material: Cu,    tip_thickness: 50e-6 }  # Tip ignored if not Geant4
   - &CRY7    { <<: *ALL,  gap: 5,     stage: special,    material: Si,    length: 0.004, side: left,  crystal: strip }
 
-emittance:
-  x: 3.5e-6
-  y: 3.5e-6
+nemitt_x: 3.5e-6
+nemitt_y: 3.5e-6
 
 collimators:
   b1:

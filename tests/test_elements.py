@@ -148,12 +148,8 @@ base_coll_user_fields = [*base_user_fields,
     {'field': 'gap_R',     'val':  -3,               'expected': {'gap': [5, -3],    'gap_L': 5, 'gap_R': -3}},
     {'field': 'align',     'val':  'upstream',       'expected': {'align': 'upstream'}},
     {'field': 'align',     'val':  'downstream',     'expected': {'align': 'downstream'}},
-    {'field': 'emittance', 'val':  3.5e-6,           'expected': {'emittance': 3.5e-6,  'nemitt_x': 3.5e-6,  'nemitt_y': 3.5e-6}},
-    {'field': 'emittance', 'val':  [3.25e-6],        'expected': {'emittance': 3.25e-6, 'nemitt_x': 3.25e-6, 'nemitt_y': 3.25e-6}},
-    {'field': 'emittance', 'val':  [3.0e-6, 3.0e-6], 'expected': {'emittance': 3.0e-6,  'nemitt_x': 3.0e-6,  'nemitt_y': 3.0e-6}},
-    {'field': 'emittance', 'val':  [2.0e-6, 2.5e-6], 'expected': {'emittance': [2.0e-6, 2.5e-6], 'nemitt_x': 2.0e-6, 'nemitt_y': 2.5e-6}},
-    {'field': 'nemitt_x',  'val':  1.5e-6,           'expected': {'emittance': [1.5e-6, 2.5e-6], 'nemitt_x': 1.5e-6, 'nemitt_y': 2.5e-6}},
-    {'field': 'nemitt_y',  'val':  1.5e-6,           'expected': {'emittance': 1.5e-6, 'nemitt_x': 1.5e-6, 'nemitt_y': 1.5e-6}}
+    {'field': 'nemitt_x',  'val':  1.5e-6,           'expected': {'nemitt_x': 1.5e-6, 'nemitt_y': 2.5e-6}},
+    {'field': 'nemitt_y',  'val':  1.5e-6,           'expected': {'nemitt_x': 1.5e-6, 'nemitt_y': 1.5e-6}}
 ]
 base_coll_user_fields_read_only = base_user_fields_read_only
 
@@ -192,12 +188,8 @@ base_crystal_dict_fields = [*base_dict_fields,
 base_crystal_user_fields = [*base_user_fields,
     {'field': 'jaw_U',     'val':  0.013,            'expected': {'jaw': 0.013, 'jaw_U': 0.013, 'jaw_D': 0.06513730900985289}},
     {'field': 'align',     'val':  'upstream',       'expected': {'align': 'upstream'}},
-    {'field': 'emittance', 'val':  3.5e-6,           'expected': {'emittance': 3.5e-6,           'nemitt_x': 3.5e-6,  'nemitt_y': 3.5e-6}},
-    {'field': 'emittance', 'val':  [3.25e-6],        'expected': {'emittance': 3.25e-6,          'nemitt_x': 3.25e-6, 'nemitt_y': 3.25e-6}},
-    {'field': 'emittance', 'val':  [3.0e-6, 3.0e-6], 'expected': {'emittance': 3.0e-6,           'nemitt_x': 3.0e-6,  'nemitt_y': 3.0e-6}},
-    {'field': 'emittance', 'val':  [2.0e-6, 2.5e-6], 'expected': {'emittance': [2.0e-6, 2.5e-6], 'nemitt_x': 2.0e-6,  'nemitt_y': 2.5e-6}},
-    {'field': 'nemitt_x',  'val':  1.5e-6,           'expected': {'emittance': [1.5e-6, 2.5e-6], 'nemitt_x': 1.5e-6,  'nemitt_y': 2.5e-6}},
-    {'field': 'nemitt_y',  'val':  1.5e-6,           'expected': {'emittance': 1.5e-6,           'nemitt_x': 1.5e-6,  'nemitt_y': 1.5e-6}}
+    {'field': 'nemitt_x',  'val':  1.5e-6,           'expected': {'nemitt_x': 1.5e-6, 'nemitt_y': 2.5e-6}},
+    {'field': 'nemitt_y',  'val':  1.5e-6,           'expected': {'nemitt_x': 1.5e-6, 'nemitt_y': 1.5e-6}}
 ]
 base_crystal_user_fields_read_only = base_user_fields_read_only
 
@@ -550,7 +542,7 @@ def _check_all_elements(elem, fields, dict_fields, user_fields, user_fields_read
     elem.gap = None
 
     # Exercise deprecated properties explicitly until they are removed.
-    deprecated = {'emittance', 'nemitt_x', 'nemitt_y', 'gemitt_x', 'gemitt_y'}
+    deprecated = {'nemitt_x', 'nemitt_y', 'gemitt_x', 'gemitt_y'}
 
     def read(field):
         if field in deprecated:
