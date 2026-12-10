@@ -206,17 +206,13 @@ def _mask_hits(part_init, part, momentum_accuracy=1.e-12):
     mask_hits = np.concatenate([mask_hits, np.full(part._capacity-len(mask_hits), False)])
     return mask_hits
 
-def _mask_not_hits(part_init, part, momentum_accuracy=1.e-12):
-    mask_hits = _mask_hits(part_init, part, momentum_accuracy)
-    return (~mask_hits) & (part.state > -999999)
-
 
 def _assert_valid_positions(part_init, part, expected_hit_ids, expected_not_hit_ids, momentum_accuracy=1.e-12):
     expected_hit = np.isin(part.parent_particle_id, expected_hit_ids)
     expected_not_hit = np.isin(part.parent_particle_id, expected_not_hit_ids)
 
     hits = _mask_hits(part_init, part, momentum_accuracy)
-    not_hits = _mask_not_hits(part_init, part, momentum_accuracy)
+    not_hits = (~hits) & (part.state > -999999)
 
     print(f"{part.particle_id.max() - part_init.particle_id.max()} children generated.")
     print(f"{sum(expected_hit & not_hits)} particles were expected to hit but did not.")
@@ -227,17 +223,17 @@ def _assert_valid_positions(part_init, part, expected_hit_ids, expected_not_hit_
     assert set(part.parent_particle_id[hits]) | set(part.parent_particle_id[not_hits]) == set(range(part_init.particle_id.max() + 1))
 
     # Particles that are supposed to not have hit the collimator, but have a kick or are dead, are considered faulty
-    assert sum(expected_not_hit & hits) == 0
+    assert np.count_nonzero(expected_not_hit & hits) == 0
 
     # Particles that are supposed to have hit the collimator, but are alive and have no kick, are considered faulty
-    assert sum(expected_hit & not_hits) <= 2 # We allow for a small margin of error
+    assert np.count_nonzero(expected_hit & not_hits) <= 2 # We allow for a small margin of error
 
 
 def _plot_jaws(coll, part_init, part, expected_hit_ids, expected_not_hit_ids, momentum_accuracy=1.e-12, plot_primaries=True, plot_secondaries=True):
     import matplotlib.pyplot as plt
 
     mask_hits = _mask_hits(part_init, part, momentum_accuracy)
-    mask_not_hits = _mask_not_hits(part_init, part, momentum_accuracy)
+    mask_not_hits = (~mask_hits) & (part.state > -999999)
     if plot_primaries and not plot_secondaries:
         mask_hits &= part.particle_id == part.parent_particle_id
         mask_not_hits &= part.particle_id == part.parent_particle_id

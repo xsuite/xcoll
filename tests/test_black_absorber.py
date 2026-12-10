@@ -121,12 +121,13 @@ def test_with_generic_beam(test_context, angle_L, angle_R, tilt_L, tilt_R):
     s = part.s[mask_hit_LU]
     assert np.all(sgn_L*s <= sgn_L*s_LU)
     s = part.s[mask_hit_RU]
+    assert np.count_nonzero(sgn_R*s >= sgn_R*s_RU) > 0
     assert np.all(sgn_R*s >= sgn_R*s_RU)
     s = part.s[mask_hit_L]
-    assert np.all((s > s_LU) & (s <= s_LD))
-    s = part.s[mask_hit_L]
+    assert np.count_nonzero((s > s_LU) & (s <= s_LD)) > 0
     assert np.all((s > s_LU) & (s <= s_LD))
     s = part.s[mask_hit_R]
+    assert np.count_nonzero((s > s_RU) & (s <= s_RD)) > 0
     assert np.all((s > s_RU) & (s <= s_RD))
 
     # Check that the particles are at the border of the jaws

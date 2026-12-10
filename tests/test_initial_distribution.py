@@ -92,28 +92,18 @@ def test_create_initial_distribution(beam, npart,impact_parameter, pencil_spread
     tcp_conv = f"tcp.c6{'l' if beam == 1 else 'r'}7.b{beam}"
     tcp_div = f"tcp.d6{'l' if beam == 1 else 'r'}7.b{beam}"
 
-    # Generate particles on a collimator
-    part_conv = line.xcoll.collimators.generate_pencil(
-        tcp_conv, npart, twiss=tw, pencil_spread=pencil_spread,
-        impact_parameter=impact_parameter, longitudinal=longitudinal,
-        longitudinal_betatron_cut=longitudinal_betatron_cut)
-    part_div = line.xcoll.collimators.generate_pencil(
-        tcp_div, npart, twiss=tw, pencil_spread=pencil_spread,
-        impact_parameter=impact_parameter, longitudinal=longitudinal,
-        longitudinal_betatron_cut=longitudinal_betatron_cut)
-    assert np.unique(part_conv.at_element) == [line.element_names.index(tcp_conv)]
-    assert part_conv.start_tracking_at_element == line.element_names.index(tcp_conv)
-    assert np.unique(part_div.at_element) == [line.element_names.index(tcp_div)]
-    assert part_div.start_tracking_at_element == line.element_names.index(tcp_div)
-
-    # Normalize coordinates
-    part_norm_conv = tw.get_normalized_coordinates(part_conv, nemitt_x=3.5e-6, nemitt_y=3.5e-6)
-    part_norm_div = tw.get_normalized_coordinates(part_div, nemitt_x=3.5e-6, nemitt_y=3.5e-6)
-
     atol_cut = 5.e-2*pencil_spread/np.sqrt(npart)
     atol_spread = 5*pencil_spread/np.sqrt(npart)
 
     # Horizontal collimator (converging beam) ------------------------------------------
+    part_conv = line.xcoll.collimators.generate_pencil(
+        tcp_conv, npart, twiss=tw, pencil_spread=pencil_spread,
+        impact_parameter=impact_parameter, longitudinal=longitudinal,
+        longitudinal_betatron_cut=longitudinal_betatron_cut)
+    assert np.unique(part_conv.at_element) == [line.element_names.index(tcp_conv)]
+    assert part_conv.start_tracking_at_element == line.element_names.index(tcp_conv)
+    part_norm_conv = tw.get_normalized_coordinates(part_conv, nemitt_x=3.5e-6, nemitt_y=3.5e-6)
+
     coll_conv = line[tcp_conv]
     mask_conv_L = part_conv.x > 0
     mask_conv_R = part_conv.x < 0
@@ -158,7 +148,17 @@ def test_create_initial_distribution(beam, npart,impact_parameter, pencil_spread
         _, p = stats.kstest((count - np.mean(count))/np.std(count), 'norm')
         assert p > 0.05
 
+    del part_conv, part_norm_conv  # Free up memory
+
     # Vertical collimator (diverging beam) ---------------------------------------------
+    part_div = line.xcoll.collimators.generate_pencil(
+        tcp_div, npart, twiss=tw, pencil_spread=pencil_spread,
+        impact_parameter=impact_parameter, longitudinal=longitudinal,
+        longitudinal_betatron_cut=longitudinal_betatron_cut)
+    assert np.unique(part_div.at_element) == [line.element_names.index(tcp_div)]
+    assert part_div.start_tracking_at_element == line.element_names.index(tcp_div)
+    part_norm_div = tw.get_normalized_coordinates(part_div, nemitt_x=3.5e-6, nemitt_y=3.5e-6)
+
     coll_div = line[tcp_div]
     drift = xt.Drift(length=coll_div.length)
     drift.track(part_div)
