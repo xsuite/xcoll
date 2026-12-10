@@ -130,9 +130,10 @@ def test_lossmap(engine, beam, plane, npart, interpolation, ignore_crystals, ide
                              identify_primary_losses, coll_cls, cry_cls, this_id)
     if do_plot:
         zoom = 'betatron' if not ignore_crystals else None
-        ThisLM.plot(show=False, zoom=zoom, savefig=f"test-{this_id}.jpg")
+        fig, _ = ThisLM.plot(show=False, zoom=zoom, savefig=f"test-{this_id}.jpg")
         assert Path(f"test-{this_id}.jpg").exists()
         Path(f"test-{this_id}.jpg").unlink()
+        plt.close(fig)
 
 
 def _assert_lossmap(beam, npart, line, part, tcp, interpolation, ignore_crystals,

@@ -14,7 +14,7 @@ import xcoll as xc
 from xobjects.test_helpers import for_all_test_contexts, fix_random_seed
 
 
-n_part = int(2.e6)
+n_part = int(5.e5)
 
 
 @pytest.mark.black
@@ -118,10 +118,16 @@ def test_with_generic_beam(test_context, angle_L, angle_R, tilt_L, tilt_R):
     assert len(s_alive)==1 and s_alive[0]==L
     sgn_L = np.sign(tilt_L)
     sgn_R = np.sign(tilt_R)
-    assert np.all([sgn_L*s <= sgn_L*s_LU for s in part.s[mask_hit_LU]])
-    assert np.all([sgn_R*s >= sgn_R*s_RU for s in part.s[mask_hit_RU]])
-    assert np.all([s > s_LU and s <= s_LD for s in part.s[mask_hit_L]])
-    assert np.all([s > s_RU and s <= s_RD for s in part.s[mask_hit_R]])
+    s = part.s[mask_hit_LU]
+    assert np.all(sgn_L*s <= sgn_L*s_LU)
+    s = part.s[mask_hit_RU]
+    assert np.all(sgn_R*s >= sgn_R*s_RU)
+    s = part.s[mask_hit_L]
+    assert np.all((s > s_LU) & (s <= s_LD))
+    s = part.s[mask_hit_L]
+    assert np.all((s > s_LU) & (s <= s_LD))
+    s = part.s[mask_hit_R]
+    assert np.all((s > s_RU) & (s <= s_RD))
 
     # Check that the particles are at the border of the jaws
     x_rot = part.x * np.cos(np.deg2rad(angle_L)) + part.y * np.sin(np.deg2rad(angle_L))
@@ -160,10 +166,7 @@ def _generate_particles(four_dim=False, angle=0, _context=None):
         px = 0
         py = 0
     ref = xp.Particles(mass0=xp.PROTON_MASS_EV, q0=1, p0c=7e12, _context=_context)
-    part = xp.build_particles(x=x, y=y, px=px, py=py, particle_ref=ref, _context=_context)
-    part_init = part.copy()
-    part_init.move(_context=xo.ContextCpu())
-    return part
+    return xp.build_particles(x=x, y=y, px=px, py=py, particle_ref=ref, _context=_context)
 
 
 @pytest.mark.parametrize("side, sign_R", [

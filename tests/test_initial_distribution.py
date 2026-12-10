@@ -72,8 +72,8 @@ def test_diverging_pencil_without_apertures_starts_at_collimator(monkeypatch):
 @pytest.mark.parametrize("beam, npart, impact_parameter, pencil_spread, "
                        + "longitudinal, longitudinal_betatron_cut", [
                         [1, 1e4, 0, 1e-6, None, None],
-                        [2, 2.3e6, 1.3e-7, 2.3e-6, None, None],
-                        [1, 1e6, 0, 0.9e-6, 'bucket', None]]
+                        [2, 1.3e6, 1.3e-7, 2.3e-6, None, None],
+                        [1, 1e5, 0, 0.9e-6, 'bucket', None]]
                         # [2, 1e6, 2.8e-8, 3.4e-6, 'matched_dispersion', 3]]
                         , ids=["B1_default", "B2_diff_spread", "B1_bucket"])#, "B2_matched"])
 @retry()

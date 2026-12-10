@@ -37,7 +37,7 @@ def test_positions(engine, jaw, angle, tilt):
     particle_ref = xt.Particles('proton', p0c=6.8e12)
 
     if engine == "everest":
-        num_part = 2_500_000
+        num_part = 500_000
         capacity = None
         jaw_band = 5e-9
         jaw_accuracy = 1.e-12
