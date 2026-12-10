@@ -29,7 +29,8 @@ def test_diverging_pencil_without_apertures_starts_at_collimator(monkeypatch):
     line.element_dict['||drift_after_collimator'] = line.element_dict[following_drift]
     line.element_names[index + 1] = '||drift_after_collimator'
     line.build_tracker()
-    line.xcoll.collimators.assign_optics()
+    tw = line.twiss()
+    line.xcoll.collimators.assign_optics(twiss=tw)
 
     coll = line[name]
     matched_at = []
@@ -40,7 +41,7 @@ def test_diverging_pencil_without_apertures_starts_at_collimator(monkeypatch):
         return generate_pencil(*args, **kwargs)
 
     monkeypatch.setattr(xp, 'generate_2D_pencil_with_absolute_cut', record_match_location)
-    part = line.xcoll.collimators.generate_pencil(name, 64, side='+', _capacity=128)
+    part = line.xcoll.collimators.generate_pencil(name, 64, side='+', _capacity=128, twiss=tw)
 
     assert matched_at == [index + 1]
     assert part.start_tracking_at_element == index
@@ -55,7 +56,7 @@ def test_diverging_pencil_without_apertures_starts_at_collimator(monkeypatch):
     converging_name = 'tcp.c6r7.b2'
     converging_index = line.element_names.index(converging_name)
     matched_at.clear()
-    converging = line.xcoll.collimators.generate_pencil(converging_name, 64, side='+')
+    converging = line.xcoll.collimators.generate_pencil(converging_name, 64, side='+', twiss=tw)
     assert matched_at == [converging_index]
     assert converging.start_tracking_at_element == converging_index
     np.testing.assert_array_equal(converging.at_element[converging.state > 0],
@@ -86,9 +87,9 @@ def test_create_initial_distribution(beam, npart,impact_parameter, pencil_spread
 
     colldb.install_everest_collimators(line=line)
     line.build_tracker()
-    line.xcoll.collimators.assign_optics()
-
     tw = line.twiss()
+    line.xcoll.collimators.assign_optics(twiss=tw)
+
     tcp_conv = f"tcp.c6{'l' if beam == 1 else 'r'}7.b{beam}"
     tcp_div = f"tcp.d6{'l' if beam == 1 else 'r'}7.b{beam}"
 

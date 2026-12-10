@@ -215,12 +215,22 @@ def _assert_valid_positions(part_init, part, expected_hit_ids, expected_not_hit_
     not_hits = (~hits) & (part.state > -999999)
 
     print(f"{part.particle_id.max() - part_init.particle_id.max()} children generated.")
-    print(f"{sum(expected_hit & not_hits)} particles were expected to hit but did not.")
-    print(f"{sum(expected_not_hit & hits)} particles hit but were not expected.")
+    print(f"{np.count_nonzero(expected_hit & not_hits)} particles were expected to hit but did not.")
+    print(f"{np.count_nonzero(expected_not_hit & hits)} particles hit but were not expected.")
 
     # If one child particle has hit, no other child particle should be marked as not having hit
-    assert set(part.parent_particle_id[hits]) & set(part.parent_particle_id[not_hits]) == set()
-    assert set(part.parent_particle_id[hits]) | set(part.parent_particle_id[not_hits]) == set(range(part_init.particle_id.max() + 1))
+    n = part_init.particle_id.max() + 1
+    hit_ids = part.parent_particle_id[hits]
+    not_hit_ids = part.parent_particle_id[not_hits]
+    assert np.all((hit_ids >= 0) & (hit_ids < n))
+    assert np.all((not_hit_ids >= 0) & (not_hit_ids < n))
+    parent_hit = np.zeros(n, dtype=bool)
+    parent_not_hit = np.zeros(n, dtype=bool)
+    parent_hit[hit_ids] = True
+    parent_not_hit[not_hit_ids] = True
+    assert not np.any(parent_hit & parent_not_hit)
+    assert np.all(parent_hit | parent_not_hit)
+
 
     # Particles that are supposed to not have hit the collimator, but have a kick or are dead, are considered faulty
     assert np.count_nonzero(expected_not_hit & hits) == 0
