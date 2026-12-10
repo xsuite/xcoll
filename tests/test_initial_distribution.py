@@ -34,16 +34,25 @@ def test_diverging_pencil_without_apertures_starts_at_collimator(monkeypatch):
 
     coll = line[name]
     matched_at = []
+    builds = []
+    build_particles = line.build_particles
     generate_pencil = xp.generate_2D_pencil_with_absolute_cut
+
+    def record_build(*args, **kwargs):
+        builds.append(kwargs)
+        return build_particles(*args, **kwargs)
 
     def record_match_location(*args, **kwargs):
         matched_at.append(kwargs['at_element'])
         return generate_pencil(*args, **kwargs)
 
     monkeypatch.setattr(xp, 'generate_2D_pencil_with_absolute_cut', record_match_location)
+    monkeypatch.setattr(line, 'build_particles', record_build)
     part = line.xcoll.collimators.generate_pencil(name, 64, side='+', _capacity=128, twiss=tw)
 
     assert matched_at == [index + 1]
+    assert builds[-1]['W_matrix'] is not None
+    assert builds[-1]['particle_on_co'] is not None
     assert part.start_tracking_at_element == index
     np.testing.assert_array_equal(part.at_element[part.state > 0], index)
     np.testing.assert_allclose(part.s[part.state > 0], line.get_table()['s', name])
@@ -58,6 +67,8 @@ def test_diverging_pencil_without_apertures_starts_at_collimator(monkeypatch):
     matched_at.clear()
     converging = line.xcoll.collimators.generate_pencil(converging_name, 64, side='+', twiss=tw)
     assert matched_at == [converging_index]
+    assert builds[-1]['W_matrix'] is not None
+    assert builds[-1]['particle_on_co'] is not None
     assert converging.start_tracking_at_element == converging_index
     np.testing.assert_array_equal(converging.at_element[converging.state > 0],
                                   converging_index)
