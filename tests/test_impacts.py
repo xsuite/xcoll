@@ -13,7 +13,7 @@ from xobjects.test_helpers import for_all_test_contexts
 import xcoll.constants as xcc
 
 
-num_part = 10000
+num_part = 10_000
 num_turns = 3
 path = Path(__file__).parent / 'data'
 
@@ -35,12 +35,19 @@ def test_impacts_from_line(beam, plane, test_context):
     df_with_coll = line.check_aperture()
     assert not np.any(df_with_coll.has_aperture_problem)
 
-    impacts = xc.InteractionRecord(line=line, record_impacts=True, record_exits=True)
+    columns = None if beam==1 and plane=='H' else ['s_before', 'x_before']
+    impacts = xc.InteractionRecord(
+        line=line,
+        record_impacts=True,
+        record_exits=True,
+        columns=columns,
+        capacity=5*num_part
+    )
     line.build_tracker(_context=test_context)
 
-    line.xcoll.collimators.assign_optics()
-    tcp  = f"tcp.{'c' if plane=='H' else 'd'}6{'l' if beam==1 else 'r'}7.b{beam}"
     tw = line.twiss()
+    line.xcoll.collimators.assign_optics(twiss=tw)
+    tcp = f"tcp.{'c' if plane=='H' else 'd'}6{'l' if beam==1 else 'r'}7.b{beam}"
     part = line.xcoll.collimators.generate_pencil(tcp, num_part, twiss=tw)
 
     line.xcoll.scattering.enable()
@@ -64,7 +71,14 @@ def test_impacts_single_collimator(test_context):
     py_init  = np.random.normal(loc=0., scale=5.e-6, size=num_part)
     part     = xt.Particles(x=x_init, px=px_init, y=y_init, py=py_init, delta=0, p0c=4e11)
 
-    impacts = xc.InteractionRecord(elements=[coll], names='TCP', record_impacts=True, record_exits=True)
+    impacts = xc.InteractionRecord(
+        elements=[coll],
+        names='TCP',
+        record_impacts=True,
+        record_exits=True,
+        columns=['s_before', 'x_before'],
+        capacity=5*num_part
+    )
     coll.track(part)
     part.sort(interleave_lost_particles=True)
 
@@ -81,20 +95,38 @@ def test_impacts_single_collimator(test_context):
                             [1, '-'],
                             [-1, '-']], ids=["R>0 side=+ ", "R<0 side=+ ", "R>0 side=- ", "R<0 side=- "])
 def test_impacts_single_crystal(R, side, test_context):
-    coll = xc.EverestCrystal(length=0.002, material=xc.materials.Silicon, bending_angle=R*149e-6,
-                        width=0.002, height=0.05, side=side, lattice='strip', jaw=0.001, _context=test_context)
+    sign = 1 if side == '+' else -1
+    coll = xc.EverestCrystal(
+        length=0.002,
+        material=xc.materials.Silicon,
+        bending_angle=R*149e-6,
+        width=0.002,
+        height=0.05,
+        side=side,
+        lattice='strip',
+        jaw=sign*0.001,
+        _context=test_context
+    )
 
-    x_init   = np.random.normal(loc=1.5e-3, scale=75.e-6, size=num_part)
-    px_init  = np.random.uniform(low=-50.e-6, high=250.e-6, size=num_part)
+    x_init   = np.random.normal(loc=sign*1.5e-3, scale=75.e-6, size=num_part)
+    px_init  = np.random.uniform(low=sign*-50.e-6, high=sign*250.e-6, size=num_part)
     y_init   = np.random.normal(loc=0., scale=1e-3, size=num_part)
     py_init  = np.random.normal(loc=0., scale=5.e-6, size=num_part)
     part     = xt.Particles(x=x_init, px=px_init, y=y_init, py=py_init, delta=0, p0c=4e11)
 
-    impacts = xc.InteractionRecord(elements=[coll], names='TCPCH', record_impacts=True, record_exits=True)
+    impacts = xc.InteractionRecord(
+        elements=[coll],
+        names='TCPCH',
+        record_impacts=True,
+        record_exits=True,
+        columns=['s_before', 'x_before'],
+        capacity=5*num_part
+    )
     coll.track(part)
     part.sort(interleave_lost_particles=True)
 
-    _assert_impacts(impacts, expected_types=['Enter Jaw L', 'Exit Jaw'])
+    side_in = 'L' if side == '+' else 'R'
+    _assert_impacts(impacts, expected_types=[f'Enter Jaw {side_in}', 'Exit Jaw'])
 
 
 def test_impacts_to_pandas_default_frame():
@@ -195,6 +227,7 @@ def test_impacts_to_pandas_lattice_frame():
 def _assert_impacts(impacts, expected_types=['Enter Jaw L', 'Enter Jaw R', 'Exit Jaw'], lengths=None):
     df = impacts.to_pandas()
     types = np.unique(df.interaction_type)
+    assert len(df.interaction_type) > 0
     assert np.all([type in expected_types for type in types])
 
     for this_type in ['Enter Jaw L', 'Enter Jaw R']:
