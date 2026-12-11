@@ -127,7 +127,11 @@ def test_everest_physics_against_reference(physics_case, tmp_path, physics_conte
         crystal_modes=[info.get('crystals', False)], interpolation=info.get('interpolation', 0.2),
         events_per_particle=info.get('events_per_particle', 12),
     )
-    collect(args, allow_dirty=True, context=physics_context, use_prebuilt=True)
+    use_prebuilt = os.environ.get('XCOLL_EVEREST_PHYSICS_USE_PREBUILT', '1')
+    if use_prebuilt not in {'0', '1'}:
+        raise ValueError('XCOLL_EVEREST_PHYSICS_USE_PREBUILT must be 0 or 1')
+    collect(args, allow_dirty=True, context=physics_context,
+            use_prebuilt=use_prebuilt == '1')
     result = compare(SimpleNamespace(base=reference, candidate=candidate,
                      fraction_tol=0.01, ks_tol=0.02, map_tol=0.05), cases=[case],
                      allow_installed=not (checkout / '.git').exists())
