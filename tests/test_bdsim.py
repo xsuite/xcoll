@@ -447,3 +447,121 @@ def test_install_and_track_routes():
     # New particles are written into free slots, and only get an ID in track_core
     new_slots = (raw['state'] != LAST_INVALID_STATE) & (part.state == LAST_INVALID_STATE)
     assert new_slots.sum() == (ref.particle_id >= n_part).sum()
+
+
+# =========================================================================== #
+# Line with crystals and collimators in all orientations                      #
+# =========================================================================== #
+
+@pytest.mark.bdsim
+@needs_rpyc
+def test_line_crystals_collimators():
+    # Four crystals (one per direction, forming a cross around the beam axis),
+    # followed by a horizontal and a vertical collimator:
+    #   1 m drift | 4 crystals (2 mm Si) | 10 m drift | H coll (1 m W) | V coll (1 m W)
+    # The crystals are 2 mm wide and high, with their inner face at 1 mm:
+    #   crystal_xp: x in [+1, +3] mm, |y| < 1 mm, bends towards +x
+    #   crystal_xm: x in [-3, -1] mm, |y| < 1 mm, bends towards -x
+    #   crystal_yp: y in [+1, +3] mm, |x| < 1 mm, bends towards +y
+    #   crystal_ym: y in [-3, -1] mm, |x| < 1 mm, bends towards -y
+    from xtrack.particles.particles import LAST_INVALID_STATE
+    bending_angle = 50e-6
+    width = 0.002
+    jaw = 0.001
+    _stop_if_running()
+
+    def crystal(angle, side):
+        return xc.BdsimCrystal(length=0.002, material='Si', lattice='strip',
+                               bending_angle=bending_angle, width=width, height=width,
+                               angle=angle, side=side, jaw=jaw if side == 'left' else -jaw)
+    elements = {
+        'drift_1':    xt.Drift(length=1.0),
+        'crystal_xp': crystal(0, 'left'),
+        'crystal_xm': crystal(0, 'right'),
+        'crystal_yp': crystal(90, 'left'),
+        'crystal_ym': crystal(90, 'right'),
+        'drift_2':    xt.Drift(length=10.0),
+        'coll_h':     xc.BdsimCollimator(length=1.0, jaw=jaw, angle=0,  material='W'),
+        'coll_v':     xc.BdsimCollimator(length=1.0, jaw=jaw, angle=90, material='W'),
+    }
+    line = xt.Line(elements=list(elements.values()), element_names=list(elements.keys()))
+    line.particle_ref = particle_ref
+    line.build_tracker()
+    names = list(line.element_names)
+    xc.bdsim.engine.start(line=line, seed=1993)
+
+    # Beamlets at the centre of each crystal: (x, y, bending plane)
+    centre = jaw + width/2
+    beamlets = {'crystal_xp': ( centre, 0., 'x'), 'crystal_xm': (-centre, 0., 'x'),
+                'crystal_yp': (0.,  centre, 'y'), 'crystal_ym': (0., -centre, 'y')}
+    def beam(x0, y0, n_part):
+        return xt.Particles(x=x0 + np.random.normal(0, 1e-6, n_part),
+                            y=y0 + np.random.normal(0, 1e-6, n_part),
+                            p0c=particle_ref.p0c, pdg_id=particle_ref.pdg_id[0],
+                            _capacity=50*n_part)
+
+    # No leakage between elements: a beamlet through a crystal it does not hit is
+    # untouched (up to rounding), and does not create anything
+    n_part = 300
+    for beamlet, (x0, y0, _) in beamlets.items():
+        for other in beamlets:
+            if other == beamlet:
+                continue
+            part = beam(x0, y0, n_part)
+            part_init = part.copy()
+            line.track(part, ele_start=names.index(other), ele_stop=names.index(other) + 1)
+            assert np.all(part.state[:n_part] == 1)
+            assert np.all(part.state[n_part:] == LAST_INVALID_STATE)
+            assert np.all(part.particle_id[:n_part] == part_init.particle_id[:n_part])
+            for field in ['px', 'py', 'delta']:
+                assert np.array_equal(getattr(part, field)[:n_part],
+                                      getattr(part_init, field)[:n_part]), (beamlet, other, field)
+            for field in ['x', 'y']:
+                assert np.allclose(getattr(part, field)[:n_part], getattr(part_init, field)[:n_part],
+                                   atol=1e-15, rtol=0), (beamlet, other, field)
+            assert np.allclose(part.zeta[:n_part], part_init.zeta[:n_part], atol=1e-10, rtol=0)
+
+    # Each crystal channels in its own plane, towards its own side, and the beamlet
+    # is lost in the collimator of that plane
+    n_part = 500
+    for beamlet, (x0, y0, plane) in beamlets.items():
+        part = beam(x0, y0, n_part)
+        line.track(part, ele_stop='drift_2')
+        prim = (part.state > 0) & (part.particle_id < n_part)
+        sign = 1 if x0 + y0 > 0 else -1
+        theta = sign*(part.px if plane == 'x' else part.py)[prim]
+        theta_other = (part.py if plane == 'x' else part.px)[prim]
+        channelled = np.sum((theta > 0.7*bending_angle) & (theta < 1.3*bending_angle)) / n_part
+        print(f"{beamlet}: {channelled:.1%} channelled, median {np.median(theta)*1e6:.1f} urad, "
+              f"rms in the other plane {np.std(theta_other)*1e6:.2f} urad")
+        assert channelled > 0.45
+        assert np.std(theta_other) < 1e-6
+
+        line.track(part, ele_start='drift_2')
+        lost = (part.particle_id < n_part) & (part.state < 0) & (part.state != LAST_INVALID_STATE)
+        coll = 'coll_h' if plane == 'x' else 'coll_v'
+        assert np.all(part.at_element[lost] == names.index(coll))
+        assert lost.sum() > 0.95*n_part
+
+    # A beam through the holes between the crystals and through the collimator
+    # gaps is untouched: the same as a drift (up to rounding)
+    n_part = 1000
+    part = xt.Particles(x=np.random.uniform(-0.8e-3, 0.8e-3, n_part),
+                        y=np.random.uniform(-0.8e-3, 0.8e-3, n_part),
+                        px=np.random.uniform(-1e-6, 1e-6, n_part),
+                        py=np.random.uniform(-1e-6, 1e-6, n_part),
+                        p0c=particle_ref.p0c, pdg_id=particle_ref.pdg_id[0], _capacity=2*n_part)
+    part_drift = part.copy()
+    line.track(part)
+    xc.bdsim.engine.stop(clean=True)
+    drift = xt.Drift(length=line.get_length())
+    drift.model = 'exact'
+    drift.track(part_drift)
+    assert np.all(part.state[:n_part] == 1)
+    assert np.all(part.state[n_part:] == LAST_INVALID_STATE)
+    assert np.array_equal(part.particle_id, part_drift.particle_id)
+    assert np.allclose(part.px[:n_part], part_drift.px[:n_part], atol=1e-18, rtol=0)
+    assert np.allclose(part.py[:n_part], part_drift.py[:n_part], atol=1e-18, rtol=0)
+    assert np.allclose(part.x[:n_part], part_drift.x[:n_part], atol=1e-11, rtol=0)
+    assert np.allclose(part.y[:n_part], part_drift.y[:n_part], atol=1e-11, rtol=0)
+    assert np.allclose(part.zeta[:n_part], part_drift.zeta[:n_part], atol=1e-7, rtol=0)
