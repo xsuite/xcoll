@@ -40,6 +40,9 @@ def check_skip(engine):
             pytest.skip("BDSIM+Geant4 installation not found")
         if rpyc is None:
             pytest.skip("rpyc not installed")
+    elif engine == "bdsim":
+        if not xc.bdsim.interface.ready or not xc.bdsim.interface.compiled:
+            pytest.skip("BDSIM installation (with Python bindings) not found")
 
 @cache
 def check_skip_old_bdsim(engine, check_old_bdsim=True):

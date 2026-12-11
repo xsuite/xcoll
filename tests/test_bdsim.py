@@ -1,0 +1,241 @@
+# copyright ############################### #
+# This file is part of the Xcoll package.   #
+# Copyright (c) CERN, 2026.                 #
+# ######################################### #
+
+import time
+import pytest
+import numpy as np
+from pathlib import Path
+
+import xtrack as xt
+import xpart as xp
+import xcoll as xc
+
+try:
+    import rpyc
+except ImportError:
+    rpyc = None
+
+
+particle_ref = xt.Particles('proton', p0c=6.8e12)
+
+needs_rpyc = pytest.mark.skipif(rpyc is None, reason="rpyc not installed (needed to restart BDSIM)")
+
+
+def _stop_if_running():
+    if xc.bdsim.engine.is_running():
+        xc.bdsim.engine.stop(clean=True)
+
+
+# =========================================================================== #
+# Engine                                                                      #
+# =========================================================================== #
+
+@pytest.mark.bdsim
+@needs_rpyc
+def test_reload_bdsim():
+    # With re-entry protection (rpyc), every start runs BDSIM in a new process,
+    # such that the engine can be restarted. The same seed gives the same result.
+    num_part = 1000
+    _stop_if_running()
+
+    coll = xc.BdsimCollimator(length=0.6, jaw=0.001, material='Ti')
+    xc.bdsim.engine.particle_ref = particle_ref
+    part_init = xp.build_particles(x=np.random.normal(coll.jaw_L + 1e-4, 1.e-4, num_part),
+                                   particle_ref=particle_ref, _capacity=num_part*4)
+    part = []
+    for seed in [1993, 1993, 1993, 2001]:
+        part.append(part_init.copy())
+        cwd = Path.cwd()
+        xc.bdsim.engine.start(elements=coll, seed=seed)
+        assert xc.bdsim.engine.reentry_protection_enabled
+        assert xc.bdsim.engine.seed == seed
+        temp_cwd = xc.bdsim.engine._cwd
+        assert cwd != temp_cwd
+        assert Path.cwd() == cwd
+        assert xc.bdsim.engine._already_started
+        assert xc.bdsim.engine._server is not None
+        assert xc.bdsim.engine._server.poll() is None   # the BDSIM process is alive
+        assert (temp_cwd / 'rpyc.log').exists()
+        assert xc.bdsim.engine.input_file.exists()
+        assert not Path('rpyc.log').exists()
+
+        t_start = time.time()
+        coll.track(part[-1])
+        print(f"Time per track: {(time.time()-t_start)*1e3:.2f}ms for "
+            + f"{num_part} protons through {coll.length:.2f}m")
+        assert (part[-1].state == xc.headers.particle_states.LOST_WITHOUT_SPEC).sum() == 0
+        assert (part[-1].state == xc.headers.particle_states.LOST_ON_MATERIAL).sum() > 0
+        assert (part[-1].state == 1).sum() > 0
+
+        server = xc.bdsim.engine._server
+        xc.bdsim.engine.stop(clean=True)
+        assert cwd == Path.cwd()
+        assert not temp_cwd.exists()
+        assert xc.bdsim.engine._cwd is None
+        assert xc.bdsim.engine._link is None
+        assert xc.bdsim.engine._server is None
+        assert server.poll() is not None                  # the BDSIM process has ended
+        assert xc.bdsim.engine._already_started
+        assert not Path('rpyc.log').exists()
+
+    # The same seed gives the same particles
+    for i in range(1, 3):
+        for field in ['x', 'px', 'y', 'py', 'zeta', 'delta']:
+            assert np.allclose(getattr(part[0], field), getattr(part[i], field), atol=1e-12)
+        for field in ['state', 'particle_id', 'parent_particle_id', 'pdg_id']:
+            assert np.all(getattr(part[0], field) == getattr(part[i], field))
+    # A different seed does not
+    assert not np.array_equal(part[0].x, part[3].x)
+
+
+@pytest.mark.bdsim
+@needs_rpyc
+def test_black_absorbers():
+    # With all collimators infinite absorbers, BDSIM must give exactly the same
+    # survivors as the Xcoll BlackAbsorber (checks the jaw positions and angles)
+    n_part = 10_000
+    jaws = np.array([0.03, -0.02])
+    co = np.array([-0.01, 0.01])
+    L = 0.873
+    _stop_if_running()
+
+    bd_collimators = []
+    ba_collimators = []
+    for angle in [0, 45, 90, 137.5]:
+        shift = co[0]*np.cos(np.deg2rad(angle)) + co[1]*np.sin(np.deg2rad(angle))
+        bd_collimators.append(xc.BdsimCollimator(length=L, angle=angle, jaw=jaws+shift,
+                                                 material='Be'))
+        ba_collimators.append(xc.BlackAbsorber(length=L, angle=angle, jaw=jaws+shift))
+
+    xc.bdsim.engine.particle_ref = particle_ref
+    xc.bdsim.engine.start(elements=bd_collimators, seed=1993, _all_black=True)
+
+    x = np.random.uniform(-0.1, 0.1, n_part)
+    y = np.random.uniform(-0.1, 0.1, n_part)
+    px = np.random.uniform(-1e-3, 1e-3, n_part)
+    py = np.random.uniform(-1e-3, 1e-3, n_part)
+    part_init = xp.build_particles(x=x, y=y, px=px, py=py, particle_ref=particle_ref,
+                                   _capacity=n_part*8)
+    for bd_coll, ba_coll in zip(bd_collimators, ba_collimators):
+        part = part_init.copy()
+        part_ba = part_init.copy()
+        bd_coll.track(part)
+        ba_coll.track(part_ba)
+        part.sort(interleave_lost_particles=True)
+        part_ba.sort(interleave_lost_particles=True)
+
+        assert np.all(part.state <= 1)
+        assert np.all(part_ba.state <= 1)
+        assert np.all(part.particle_id < n_part)           # nothing comes out of a black absorber
+        mask = part.state == 1
+        mask_ba = part_ba.state == 1
+        assert 0 < mask.sum() < n_part
+        assert mask.sum() == mask_ba.sum()
+        assert np.all(part.particle_id[mask] == part_ba.particle_id[mask_ba])
+        # Survivors are just drifted (BDSIM agrees to ~1 nm, the angles exactly)
+        assert np.allclose(part.x[mask], part_ba.x[mask_ba], atol=5e-9, rtol=0)
+        assert np.allclose(part.y[mask], part_ba.y[mask_ba], atol=5e-9, rtol=0)
+        assert np.allclose(part.px[mask], part_ba.px[mask_ba], atol=1e-15, rtol=0)
+        assert np.allclose(part.py[mask], part_ba.py[mask_ba], atol=1e-15, rtol=0)
+
+    xc.bdsim.engine.stop(clean=True)
+
+
+# =========================================================================== #
+# Ions                                                                        #
+# =========================================================================== #
+
+def _os192_reference():
+    # Fully stripped Os-192 at LHC rigidity (6.8 Z TeV), with the nuclear mass
+    # (atomic mass minus the electrons), as in Geant4
+    from xtrack.particles.pdg import get_pdg_id_ion
+    mass0 = 191.9614770*931.49410242e6 - 76*0.51099895e6
+    return xt.Particles(pdg_id=get_pdg_id_ion(192, 76), q0=76, mass0=mass0, p0c=6.8e12*76)
+
+
+@pytest.mark.bdsim
+@needs_rpyc
+def test_ion_electromagnetic_dissociation():
+    # At LHC energies (gamma ~ 2900 here), Geant4's EMD cross section is NaN
+    # (beta rounds to 1), and no EMD happens. BDSIM uses a patched cross section
+    # (G4Fix_EMDissociationCrossSection): Os-192 then loses a neutron (Os-191) in
+    # about 20% of the ions crossing 1 mm of tungsten.
+    from xtrack.particles.pdg import get_properties_from_pdg_id
+    _stop_if_running()
+    n_part = 300
+    p_ref = _os192_reference()
+    coll = xc.BdsimCollimator(length=0.001, jaw=1e-3, material='W')
+    xc.bdsim.engine.start(particle_ref=p_ref, elements=coll, relative_energy_cut=1e-3,
+                          seed=1993)
+    part = xt.Particles(x=np.full(n_part, 1.5e-3), p0c=p_ref.p0c, mass0=p_ref.mass0,
+                        q0=p_ref.q0, pdg_id=p_ref.pdg_id[0], _capacity=200*n_part)
+    coll.track(part)
+    xc.bdsim.engine.stop(clean=True)
+
+    alive = part.state > 0
+    for field in ['x', 'px', 'y', 'py', 'zeta', 'delta', 'chi', 'charge_ratio']:
+        assert np.all(np.isfinite(getattr(part, field)[alive])), field
+    pdg_ids, counts = np.unique(part.pdg_id[alive], return_counts=True)
+    AZ = {}
+    for pdg_id, count in zip(pdg_ids, counts):
+        if pdg_id > 1_000_000_000:
+            _, A, Z, _ = get_properties_from_pdg_id(int(pdg_id))
+            AZ[(int(A), int(Z))] = AZ.get((int(A), int(Z)), 0) + int(count)
+    n_os191 = AZ.get((191, 76), 0)
+    n_os190 = AZ.get((190, 76), 0)
+    print(f"Os-191: {n_os191}, Os-190: {n_os190}, per ion: {n_os191/n_part:.3f}, "
+          f"{n_os190/n_part:.3f}; {len(AZ)} different nuclei")
+    assert 0.08 < n_os191/n_part < 0.35
+    assert n_os190 > 0
+    assert n_os190 < n_os191
+
+
+@pytest.mark.bdsim
+@needs_rpyc
+def test_ion_isomers():
+    # Geant4 gives PDG IDs of excited ions (isomers) a non-zero last digit, which
+    # G4IonTable::GetIon does not accept (G4Exception PART106). Isomers sent to
+    # BDSIM are built in their ground state, and returned ions are always in their
+    # ground state.
+    from xtrack.particles.pdg import get_pdg_id_ion
+    _stop_if_running()
+    p_ref = _os192_reference()
+    coll = xc.BdsimCollimator(length=0.01, jaw=1e-3, material='W')
+    xc.bdsim.engine.start(particle_ref=p_ref, elements=coll, relative_energy_cut=1e-3,
+                          seed=1993)
+
+    # Fe-61 in isomer level 1, at the same rigidity as the reference, half of
+    # them through the gap and half of them into the jaw
+    n_part = 200
+    pdg_fe61m = get_pdg_id_ion(61, 26) + 1
+    m_fe61 = 60.9367462*931.49410242e6 - 26*0.51099895e6
+    q_ratio = 26/76
+    m_ratio = m_fe61/p_ref.mass0
+    x = np.concatenate([np.zeros(n_part//2), np.full(n_part//2, 1.5e-3)])
+    part = xt.Particles(x=x, p0c=p_ref.p0c, mass0=p_ref.mass0, q0=p_ref.q0,
+                        pdg_id=np.full(n_part, pdg_fe61m), charge_ratio=np.full(n_part, q_ratio),
+                        chi=np.full(n_part, q_ratio/m_ratio), delta=np.full(n_part, q_ratio - 1),
+                        _capacity=100*n_part)
+    coll.track(part)
+
+    used = part.state != xt.particles.particles.LAST_INVALID_STATE
+    gap = used & (part.particle_id >= 0) & (part.particle_id < n_part//2)
+    alive = part.state > 0
+    assert gap.sum() == n_part//2
+    # Through the gap: untouched, apart from the PDG ID (now the ground state)
+    assert np.all(alive[gap])
+    assert np.all(part.pdg_id[gap] == pdg_fe61m - 1)
+    # (the mass is Geant4's, within 1e-5 of the one used here)
+    assert np.allclose(part.chi[gap], q_ratio/m_ratio, rtol=1e-5)
+    assert np.all(part.x[gap] == 0)
+    # Into the jaw: tracked through the material
+    jaw = used & (part.particle_id >= n_part//2) & (part.particle_id < n_part)
+    assert np.sum(part.state[jaw] == xc.headers.particle_states.LOST_ON_MATERIAL) > 0
+
+    # Returned ions are in their ground state, and can be sent back to BDSIM
+    assert not np.any((part.pdg_id[alive] > 1_000_000_000) & (part.pdg_id[alive] % 10 != 0))
+    assert np.sum(alive & (part.particle_id >= n_part)) > 0
+    coll.track(part)
+    xc.bdsim.engine.stop(clean=True)
