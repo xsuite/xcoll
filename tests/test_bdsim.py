@@ -239,3 +239,90 @@ def test_ion_isomers():
     assert np.sum(alive & (part.particle_id >= n_part)) > 0
     coll.track(part)
     xc.bdsim.engine.stop(clean=True)
+
+
+# =========================================================================== #
+# Crystals                                                                    #
+# =========================================================================== #
+
+def _track_crystal_pencil(crystal, p_ref, n_part, angle=0):
+    # Pencil beam (1 um) at the centre of the crystal, parallel to the beam axis.
+    # Returns the deflection of the surviving primaries in the bending plane,
+    # positive towards the bending side, and the number of them.
+    sign = 1 if crystal.side == 'left' else -1
+    centre = crystal.jaw_U + sign*crystal.width/2
+    pos = np.random.normal(0, 1e-6, n_part)
+    perp = np.random.normal(0, 1e-6, n_part)
+    coords = dict(x=centre + pos, y=perp) if angle == 0 else dict(x=perp, y=centre + pos)
+    part = xt.Particles(p0c=p_ref.p0c, mass0=p_ref.mass0, q0=p_ref.q0, pdg_id=p_ref.pdg_id[0],
+                        _capacity=50*n_part, **coords)
+    crystal.track(part)
+    prim = (part.state > 0) & (part.particle_id < n_part)
+    theta = sign*(part.px if angle == 0 else part.py)[prim]
+    return theta, int(prim.sum())
+
+
+_crystal_cases = {
+    # species: (reference, particles per orientation, orientations, minimum channelled fraction)
+    'proton':   (xt.Particles('proton', p0c=6.8e12), 1000,
+                 [(0, 'left'), (0, 'right'), (90, 'left'), (90, 'right')], 0.45),
+    # Channelling of ions in the fast simulation is slow (~1 s per ion): few ions
+    'Pb208':    (xt.Particles('Pb208', p0c=6.8e12*82, q0=82), 30, [(90, 'right')], 0.3),
+    # Negative particles channel much less (and more of them get deflected the other way)
+    'electron': (xt.Particles('electron', p0c=120e9), 1000, [(0, 'left')], 0.12),
+}
+
+@pytest.mark.bdsim
+@needs_rpyc
+@pytest.mark.parametrize('species', list(_crystal_cases))
+def test_crystal_channelling(species):
+    # A 2 mm Si strip crystal (planes (110)), bending 50 urad, hit by a pencil beam
+    # aligned with the crystal planes: a large fraction of the beam is channelled,
+    # i.e. deflected by the bending angle, towards the bending side of the crystal
+    # in its plane, for every orientation.
+    p_ref, n_part, orientations, min_channelled = _crystal_cases[species]
+    bending_angle = 50e-6
+    _stop_if_running()
+    crystals = [xc.BdsimCrystal(length=0.002, material='Si', lattice='strip',
+                                bending_angle=bending_angle, width=0.002, height=0.01,
+                                angle=angle, side=side, jaw=1e-3 if side == 'left' else -1e-3)
+                for angle, side in orientations]
+    xc.bdsim.engine.particle_ref = p_ref
+    xc.bdsim.engine.start(elements=crystals, seed=1993)
+    for (angle, side), crystal in zip(orientations, crystals):
+        theta, n_alive = _track_crystal_pencil(crystal, p_ref, n_part, angle=angle)
+        channelled = np.sum((theta > 0.7*bending_angle) & (theta < 1.3*bending_angle)) / n_part
+        print(f"{species}, crystal at angle {angle} on the {side}: {n_alive}/{n_part} "
+              f"survived, {channelled:.1%} channelled, median deflection "
+              f"{np.median(theta)*1e6:.1f} urad")
+        assert n_alive > 0.85*n_part
+        assert channelled > min_channelled
+        # Deflected towards the bending side: more channelled than the other way
+        assert np.sum(theta > 0.7*bending_angle) > 3*np.sum(theta < -0.7*bending_angle)
+    xc.bdsim.engine.stop(clean=True)
+
+
+@pytest.mark.bdsim
+@needs_rpyc
+def test_crystal_amorphous():
+    # The same crystal, but tilted by 1 mrad (far beyond the critical angle of
+    # ~2.4 urad): no channelling, only multiple scattering around zero. This checks
+    # that the deflection above comes from channelling, and not from the geometry.
+    p_ref = xt.Particles('proton', p0c=6.8e12)
+    bending_angle = 50e-6
+    n_part = 1000
+    _stop_if_running()
+    crystal = xc.BdsimCrystal(length=0.002, material='Si', lattice='strip',
+                              bending_angle=bending_angle, width=0.002, height=0.01,
+                              angle=0, side='left', jaw=1e-3, tilt=1e-3)
+    xc.bdsim.engine.particle_ref = p_ref
+    xc.bdsim.engine.start(elements=crystal, seed=1993)
+    theta, n_alive = _track_crystal_pencil(crystal, p_ref, n_part)
+    xc.bdsim.engine.stop(clean=True)
+    channelled = np.sum((theta > 0.7*bending_angle) & (theta < 1.3*bending_angle)) / n_part
+    print(f"Amorphous: {n_alive}/{n_part} survived, {channelled:.1%} channelled, "
+          f"median deflection {np.median(theta)*1e6:.2f} urad, rms {np.std(theta)*1e6:.2f} urad")
+    assert n_alive > 0.95*n_part
+    assert channelled < 0.01
+    assert abs(np.median(theta)) < 1e-6
+    assert np.std(theta) < 10e-6
