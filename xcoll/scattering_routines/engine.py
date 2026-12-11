@@ -791,7 +791,13 @@ class BaseEngine(xo.HybridClass):
         this_names = []
         this_elements = []
         for ee, name in zip(elements, names):
-            if ee.jaw is None:
+            # As in assert_ready_to_track_or_skip: elements can define when they need
+            # tracking (e.g. generic BDSIM elements have no jaw)
+            if hasattr(ee, '_should_track'):
+                nothing_to_track = not ee._should_track()
+            else:
+                nothing_to_track = ee.jaw is None
+            if nothing_to_track:
                 self._print(f"Warning: Jaw not set for {name}. Ignoring.")
                 self._deactivate_element(ee)
             elif not ee.active:

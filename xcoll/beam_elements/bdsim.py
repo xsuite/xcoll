@@ -189,9 +189,11 @@ class _BdsimMixin:
         try:
             yield
         finally:
-            cls.__setattr__ = original_setattr
+            # Reset the flag before restoring the frozen __setattr__, which would
+            # refuse it when the engine is running
             if self is not None:
                 self._being_constructed_ = False
+            cls.__setattr__ = original_setattr
 
     def _being_constructed(self):
         if hasattr(self, '_being_constructed_'):
