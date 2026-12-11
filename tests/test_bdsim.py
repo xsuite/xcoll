@@ -424,7 +424,7 @@ def test_install_and_track_routes():
     assert_same(part, ref)
 
     # Raw link call: same survivors and losses (marked -333 by BDSIM) as the
-    # reference, and the same coordinates up to the drift done by track_post
+    # reference, and the same coordinates after the drift done by track_post
     coll = new_coll()
     xc.bdsim.engine.start(elements=coll, seed=seed)
     part = new_beam()
@@ -442,7 +442,8 @@ def test_install_and_track_routes():
     ref_x = np.full(n_part, np.nan)
     mask &= ref.state > 0
     ref_x[ref.particle_id[mask]] = ref.x[mask]
-    assert np.allclose(raw['x'][:n_part][raw_state == 1], ref_x[raw_state == 1], atol=1e-10, rtol=0)
+    raw_x = raw['x'][:n_part] - coll.length_back*raw['px'][:n_part]/(1 + raw['delta'][:n_part])
+    assert np.allclose(raw_x[raw_state == 1], ref_x[raw_state == 1], atol=1e-12, rtol=0)
     # New particles are written into free slots, and only get an ID in track_core
     new_slots = (raw['state'] != LAST_INVALID_STATE) & (part.state == LAST_INVALID_STATE)
     assert new_slots.sum() == (ref.particle_id >= n_part).sum()
