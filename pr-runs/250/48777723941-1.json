@@ -1,0 +1,297 @@
+{
+  "schema": 1,
+  "kind": "physics",
+  "pr": 250,
+  "branch": "SmallOptimisations",
+  "base_sha": "8295f45c75b3f96a2b4215a5f768e672837e3847",
+  "head_sha": "5f3fb4da010ed775adb10e28ace210f0e730f12f",
+  "candidate_sha": "7521e3869955955d4fe56d15090f82c6c06abc32",
+  "run_id": "48777723941",
+  "attempt": 1,
+  "tools_sha": "8295f45c75b3f96a2b4215a5f768e672837e3847",
+  "reference_sha": "3d6e76cfb50b458fbea11778aa3c6a8eca6199e9",
+  "datetime": "2026-12-11T11:58:04",
+  "conclusion": "failure",
+  "rows": [
+    {
+      "name": "block-cfc-26gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "block-cfc-450gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "block-cfc-7000gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "block-tungsten-26gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "block-tungsten-450gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "block-tungsten-7000gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "collimator-cfc-26gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "collimator-cfc-450gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "collimator-cfc-7000gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "collimator-tungsten-26gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "collimator-tungsten-450gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "collimator-tungsten-7000gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "crystal-amorphous-26gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "crystal-amorphous-450gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "crystal-amorphous-7000gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "crystal-channeling-26gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "crystal-channeling-450gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "crystal-channeling-7000gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "crystal-miss-26gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "crystal-miss-450gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "crystal-miss-7000gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "crystal-volume-reflection-26gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "crystal-volume-reflection-450gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "crystal-volume-reflection-7000gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "lhc-b1-h-crystals-450gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "lhc-b1-h-crystals-7000gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "lhc-b1-h-no-crystals-450gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "lhc-b1-h-no-crystals-7000gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "lhc-b1-v-crystals-450gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "lhc-b1-v-crystals-7000gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "lhc-b1-v-no-crystals-450gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "lhc-b1-v-no-crystals-7000gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "lhc-b2-h-crystals-450gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "lhc-b2-h-crystals-7000gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "lhc-b2-h-no-crystals-450gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "lhc-b2-h-no-crystals-7000gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "lhc-b2-v-crystals-450gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "lhc-b2-v-crystals-7000gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "lhc-b2-v-no-crystals-450gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    },
+    {
+      "name": "lhc-b2-v-no-crystals-7000gev",
+      "status": "NOT_RUN",
+      "seconds": null,
+      "details": "No completed test report",
+      "checks": []
+    }
+  ]
+}
