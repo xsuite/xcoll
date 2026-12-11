@@ -326,3 +326,123 @@ def test_crystal_amorphous():
     assert channelled < 0.01
     assert abs(np.median(theta)) < 1e-6
     assert np.std(theta) < 10e-6
+
+
+# =========================================================================== #
+# Installation and tracking routes                                            #
+# =========================================================================== #
+
+@pytest.mark.bdsim
+@needs_rpyc
+def test_install_and_track_routes():
+    # The same collimator, seed and beam give the same particles, however the
+    # element is installed and tracked:
+    #   - reference: given at start, tracked with element.track
+    #   - in a line: installed from the line at start, tracked with line.track
+    #   - installed while the engine is running (after another element)
+    #   - as a generic BdsimElement, with the BDSIM parameters of the collimator
+    #   - the raw BDSIM link call (as done by track_core), before Xcoll's bookkeeping
+    from xcoll.scattering_routines.bdsim.engine_server import (pack_arrays, unpack_arrays,
+                                                               PARTICLE_FIELDS_IN)
+    from xtrack.particles.particles import LAST_INVALID_STATE
+    n_part = 1000
+    seed = 7
+    _stop_if_running()
+    xc.bdsim.engine.particle_ref = particle_ref
+    x = np.random.normal(1.1e-3, 1e-4, n_part)
+
+    def new_coll():
+        return xc.BdsimCollimator(length=0.6, jaw=1e-3, angle=30, material='Ti')
+
+    def new_beam():
+        return xp.build_particles(x=x, y=np.full(n_part, 0.5e-3), particle_ref=particle_ref,
+                                  _capacity=8*n_part)
+
+    fields = ['x', 'px', 'y', 'py', 'zeta', 'delta', 'ptau', 'chi', 'charge_ratio', 's',
+              'pdg_id', 'particle_id', 'parent_particle_id', 'state', 'at_turn']
+    def assert_same(part, ref, skip=(), atol=0):
+        for ff in fields:
+            if ff in skip:
+                continue
+            if atol > 0 and getattr(ref, ff).dtype.kind == 'f':
+                assert np.allclose(getattr(part, ff), getattr(ref, ff), atol=atol, rtol=0,
+                                   equal_nan=True), ff
+            else:
+                assert np.array_equal(getattr(part, ff), getattr(ref, ff),
+                                      equal_nan=getattr(ref, ff).dtype.kind == 'f'), ff
+
+    # Reference
+    coll = new_coll()
+    xc.bdsim.engine.start(elements=coll, seed=seed)
+    ref = new_beam()
+    coll.track(ref)
+    xc.bdsim.engine.stop(clean=True)
+    spec = coll._to_bdsim_element()
+    survived = (ref.state > 0) & (ref.particle_id < n_part)
+    assert 0 < survived.sum() < n_part
+    assert (ref.particle_id >= n_part).sum() > 0
+
+    # In a line. After a full turn of the line, xtrack resets s and increases at_turn
+    coll = new_coll()
+    line = xt.Line(elements=[coll], element_names=['coll'])
+    line.particle_ref = particle_ref
+    line.build_tracker()
+    xc.bdsim.engine.start(line=line, seed=seed)
+    line.scattering.enable()
+    part = new_beam()
+    line.track(part)
+    line.scattering.disable()
+    xc.bdsim.engine.stop(clean=True)
+    assert_same(part, ref, skip=['s', 'at_turn'])
+    alive = part.state > 0
+    assert np.all(part.s[alive] == 0) and np.all(part.at_turn[alive] == 1)
+
+    # Installed while running, after another element (its position in the BDSIM
+    # beamline differs, which gives rounding differences only)
+    other = xc.BdsimCollimator(length=0.3, jaw=5e-3, material='Cu')
+    coll = new_coll()
+    xc.bdsim.engine.start(elements=other, seed=seed)
+    xc.bdsim.engine.install(coll)
+    assert len(xc.bdsim.engine._link_ids) == 2
+    # A raw bdsim.Element cannot be sent to the BDSIM process
+    import bdsim
+    with pytest.raises(TypeError, match="re-entry protection"):
+        xc.bdsim.engine.install(bdsim.Element())
+    part = new_beam()
+    coll.track(part)
+    xc.bdsim.engine.stop(clean=True)
+    assert_same(part, ref, atol=1e-12)
+
+    # Generic element with the BDSIM parameters of the collimator
+    params = {kk: vv for kk, vv in spec.values if kk not in ['l', 'material']}
+    generic = xc.BdsimElement(length=coll.length, bdsim_type='jcol', material='Ti',
+                              bdsim_params=params)
+    xc.bdsim.engine.start(elements=generic, seed=seed)
+    part = new_beam()
+    generic.track(part)
+    xc.bdsim.engine.stop(clean=True)
+    assert_same(part, ref)
+
+    # Raw link call: same survivors and losses (marked -333 by BDSIM) as the
+    # reference, and the same coordinates up to the drift done by track_post
+    coll = new_coll()
+    xc.bdsim.engine.start(elements=coll, seed=seed)
+    part = new_beam()
+    coll._drift(part, -coll.length_front)       # as track_pre
+    link_id = xc.bdsim.engine._link_ids[coll.geant4_id]
+    raw = unpack_arrays(xc.bdsim.engine._link.track(link_id, coll.geant4_id,
+                                                    pack_arrays(part, PARTICLE_FIELDS_IN)))
+    xc.bdsim.engine.stop(clean=True)
+    raw_state = raw['state'][:n_part]           # the primaries keep their slots
+    ref_state = np.zeros(n_part, dtype=int)
+    mask = (ref.particle_id >= 0) & (ref.particle_id < n_part) & (ref.state != LAST_INVALID_STATE)
+    ref_state[ref.particle_id[mask]] = ref.state[mask]
+    assert np.all((raw_state == 1) == (ref_state > 0))
+    assert np.all((raw_state == -333) == (ref_state == xc.headers.particle_states.LOST_ON_MATERIAL))
+    ref_x = np.full(n_part, np.nan)
+    mask &= ref.state > 0
+    ref_x[ref.particle_id[mask]] = ref.x[mask]
+    assert np.allclose(raw['x'][:n_part][raw_state == 1], ref_x[raw_state == 1], atol=1e-10, rtol=0)
+    # New particles are written into free slots, and only get an ID in track_core
+    new_slots = (raw['state'] != LAST_INVALID_STATE) & (part.state == LAST_INVALID_STATE)
+    assert new_slots.sum() == (ref.particle_id >= n_part).sum()
