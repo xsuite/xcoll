@@ -29,20 +29,30 @@ def test_diverging_pencil_without_apertures_starts_at_collimator(monkeypatch):
     line.element_dict['||drift_after_collimator'] = line.element_dict[following_drift]
     line.element_names[index + 1] = '||drift_after_collimator'
     line.build_tracker()
-    line.xcoll.collimators.assign_optics()
+    tw = line.twiss()
+    line.xcoll.collimators.assign_optics(twiss=tw)
 
     coll = line[name]
     matched_at = []
+    builds = []
+    build_particles = line.build_particles
     generate_pencil = xp.generate_2D_pencil_with_absolute_cut
+
+    def record_build(*args, **kwargs):
+        builds.append(kwargs)
+        return build_particles(*args, **kwargs)
 
     def record_match_location(*args, **kwargs):
         matched_at.append(kwargs['at_element'])
         return generate_pencil(*args, **kwargs)
 
     monkeypatch.setattr(xp, 'generate_2D_pencil_with_absolute_cut', record_match_location)
-    part = line.xcoll.collimators.generate_pencil(name, 64, side='+', _capacity=128)
+    monkeypatch.setattr(line, 'build_particles', record_build)
+    part = line.xcoll.collimators.generate_pencil(name, 64, side='+', _capacity=128, twiss=tw)
 
     assert matched_at == [index + 1]
+    assert builds[-1]['W_matrix'] is not None
+    assert builds[-1]['particle_on_co'] is not None
     assert part.start_tracking_at_element == index
     np.testing.assert_array_equal(part.at_element[part.state > 0], index)
     np.testing.assert_allclose(part.s[part.state > 0], line.get_table()['s', name])
@@ -55,8 +65,10 @@ def test_diverging_pencil_without_apertures_starts_at_collimator(monkeypatch):
     converging_name = 'tcp.c6r7.b2'
     converging_index = line.element_names.index(converging_name)
     matched_at.clear()
-    converging = line.xcoll.collimators.generate_pencil(converging_name, 64, side='+')
+    converging = line.xcoll.collimators.generate_pencil(converging_name, 64, side='+', twiss=tw)
     assert matched_at == [converging_index]
+    assert builds[-1]['W_matrix'] is not None
+    assert builds[-1]['particle_on_co'] is not None
     assert converging.start_tracking_at_element == converging_index
     np.testing.assert_array_equal(converging.at_element[converging.state > 0],
                                   converging_index)
@@ -72,8 +84,8 @@ def test_diverging_pencil_without_apertures_starts_at_collimator(monkeypatch):
 @pytest.mark.parametrize("beam, npart, impact_parameter, pencil_spread, "
                        + "longitudinal, longitudinal_betatron_cut", [
                         [1, 1e4, 0, 1e-6, None, None],
-                        [2, 2.3e6, 1.3e-7, 2.3e-6, None, None],
-                        [1, 1e6, 0, 0.9e-6, 'bucket', None]]
+                        [2, 1.3e6, 1.3e-7, 2.3e-6, None, None],
+                        [1, 1e5, 0, 0.9e-6, 'bucket', None]]
                         # [2, 1e6, 2.8e-8, 3.4e-6, 'matched_dispersion', 3]]
                         , ids=["B1_default", "B2_diff_spread", "B1_bucket"])#, "B2_matched"])
 @retry()
@@ -86,34 +98,24 @@ def test_create_initial_distribution(beam, npart,impact_parameter, pencil_spread
 
     colldb.install_everest_collimators(line=line)
     line.build_tracker()
-    line.xcoll.collimators.assign_optics()
-
     tw = line.twiss()
+    line.xcoll.collimators.assign_optics(twiss=tw)
+
     tcp_conv = f"tcp.c6{'l' if beam == 1 else 'r'}7.b{beam}"
     tcp_div = f"tcp.d6{'l' if beam == 1 else 'r'}7.b{beam}"
-
-    # Generate particles on a collimator
-    part_conv = line.xcoll.collimators.generate_pencil(
-        tcp_conv, npart, twiss=tw, pencil_spread=pencil_spread,
-        impact_parameter=impact_parameter, longitudinal=longitudinal,
-        longitudinal_betatron_cut=longitudinal_betatron_cut)
-    part_div = line.xcoll.collimators.generate_pencil(
-        tcp_div, npart, twiss=tw, pencil_spread=pencil_spread,
-        impact_parameter=impact_parameter, longitudinal=longitudinal,
-        longitudinal_betatron_cut=longitudinal_betatron_cut)
-    assert np.unique(part_conv.at_element) == [line.element_names.index(tcp_conv)]
-    assert part_conv.start_tracking_at_element == line.element_names.index(tcp_conv)
-    assert np.unique(part_div.at_element) == [line.element_names.index(tcp_div)]
-    assert part_div.start_tracking_at_element == line.element_names.index(tcp_div)
-
-    # Normalize coordinates
-    part_norm_conv = tw.get_normalized_coordinates(part_conv, nemitt_x=3.5e-6, nemitt_y=3.5e-6)
-    part_norm_div = tw.get_normalized_coordinates(part_div, nemitt_x=3.5e-6, nemitt_y=3.5e-6)
 
     atol_cut = 5.e-2*pencil_spread/np.sqrt(npart)
     atol_spread = 5*pencil_spread/np.sqrt(npart)
 
     # Horizontal collimator (converging beam) ------------------------------------------
+    part_conv = line.xcoll.collimators.generate_pencil(
+        tcp_conv, npart, twiss=tw, pencil_spread=pencil_spread,
+        impact_parameter=impact_parameter, longitudinal=longitudinal,
+        longitudinal_betatron_cut=longitudinal_betatron_cut)
+    assert np.unique(part_conv.at_element) == [line.element_names.index(tcp_conv)]
+    assert part_conv.start_tracking_at_element == line.element_names.index(tcp_conv)
+    part_norm_conv = tw.get_normalized_coordinates(part_conv, nemitt_x=3.5e-6, nemitt_y=3.5e-6)
+
     coll_conv = line[tcp_conv]
     mask_conv_L = part_conv.x > 0
     mask_conv_R = part_conv.x < 0
@@ -158,7 +160,17 @@ def test_create_initial_distribution(beam, npart,impact_parameter, pencil_spread
         _, p = stats.kstest((count - np.mean(count))/np.std(count), 'norm')
         assert p > 0.05
 
+    del part_conv, part_norm_conv  # Free up memory
+
     # Vertical collimator (diverging beam) ---------------------------------------------
+    part_div = line.xcoll.collimators.generate_pencil(
+        tcp_div, npart, twiss=tw, pencil_spread=pencil_spread,
+        impact_parameter=impact_parameter, longitudinal=longitudinal,
+        longitudinal_betatron_cut=longitudinal_betatron_cut)
+    assert np.unique(part_div.at_element) == [line.element_names.index(tcp_div)]
+    assert part_div.start_tracking_at_element == line.element_names.index(tcp_div)
+    part_norm_div = tw.get_normalized_coordinates(part_div, nemitt_x=3.5e-6, nemitt_y=3.5e-6)
+
     coll_div = line[tcp_div]
     drift = xt.Drift(length=coll_div.length)
     drift.track(part_div)

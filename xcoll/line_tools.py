@@ -340,6 +340,7 @@ class XcollCollimatorAPI(XcollLineAccessor):
 
         # Get positions
         tt = self.line.get_table()
+        table_names = set(tt.name)
         s_start = []
         for name, s, l in zip(names, at, length):
             if s is not None and not isinstance(s, Number):
@@ -349,12 +350,12 @@ class XcollCollimatorAPI(XcollLineAccessor):
                 raise NotImplementedError("`at` must be a number indicating "
                                     "the s position of the blow-up element.")
             existing_length = 0
-            if name in tt.name:
+            if name in table_names:
                 if hasattr(self.line[name], 'length'):
                     existing_length = self.line[name].length
                 else:
                     existing_length = 0
-                existing_s = tt.rows[name].s_start[0]
+                existing_s = tt['s_start', name]
                 new_s = existing_s + existing_length/2. - l/2
                 if s is not None and not np.isclose(s, new_s, atol=s_tol):
                     raise ValueError(f"Element {name} already exists in line "

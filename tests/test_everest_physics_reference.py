@@ -48,7 +48,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'benchmarks'))
 from everest_compare_physics import (
     collect, compare, case_specs, load_manifest, snapshot_info,
-    DEFAULT_REFERENCE, ELEMENT_ENERGIES, LHC_ENERGIES,
+    DEFAULT_REFERENCE, DEFAULT_PHYSICS_DATA, ELEMENT_ENERGIES, LHC_ENERGIES,
     environment_metadata, environment_differences, assert_compatible,
     lhc_start_names,
 )
@@ -120,14 +120,18 @@ def test_everest_physics_against_reference(physics_case, tmp_path, physics_conte
                                    Path(xc.__file__).resolve().parents[1])).resolve()
     args = SimpleNamespace(
         checkout=checkout, output=candidate, input_reference=reference,
-        data=Path(__file__).resolve().parent/'data', cases=[info['family']],
+        data=DEFAULT_PHYSICS_DATA, cases=[info['family']],
         particles=n, lhc_particles=n, turns=info.get('turns', 10),
         element_energies=[energy], lhc_energies=[energy],
         beam=[info.get('beam', 1)], plane=[info.get('plane', 'H')],
         crystal_modes=[info.get('crystals', False)], interpolation=info.get('interpolation', 0.2),
         events_per_particle=info.get('events_per_particle', 12),
     )
-    collect(args, allow_dirty=True, context=physics_context, use_prebuilt=True)
+    use_prebuilt = os.environ.get('XCOLL_EVEREST_PHYSICS_USE_PREBUILT', '1')
+    if use_prebuilt not in {'0', '1'}:
+        raise ValueError('XCOLL_EVEREST_PHYSICS_USE_PREBUILT must be 0 or 1')
+    collect(args, allow_dirty=True, context=physics_context,
+            use_prebuilt=use_prebuilt == '1')
     result = compare(SimpleNamespace(base=reference, candidate=candidate,
                      fraction_tol=0.01, ks_tol=0.02, map_tol=0.05), cases=[case],
                      allow_installed=not (checkout / '.git').exists())

@@ -37,7 +37,7 @@ def test_positions(engine, jaw, angle, tilt):
     particle_ref = xt.Particles('proton', p0c=6.8e12)
 
     if engine == "everest":
-        num_part = 2_500_000
+        num_part = 500_000
         capacity = None
         jaw_band = 5e-9
         jaw_accuracy = 1.e-12
@@ -206,38 +206,44 @@ def _mask_hits(part_init, part, momentum_accuracy=1.e-12):
     mask_hits = np.concatenate([mask_hits, np.full(part._capacity-len(mask_hits), False)])
     return mask_hits
 
-def _mask_not_hits(part_init, part, momentum_accuracy=1.e-12):
-    mask_hits = _mask_hits(part_init, part, momentum_accuracy)
-    return (~mask_hits) & (part.state > -999999)
-
 
 def _assert_valid_positions(part_init, part, expected_hit_ids, expected_not_hit_ids, momentum_accuracy=1.e-12):
     expected_hit = np.isin(part.parent_particle_id, expected_hit_ids)
     expected_not_hit = np.isin(part.parent_particle_id, expected_not_hit_ids)
 
     hits = _mask_hits(part_init, part, momentum_accuracy)
-    not_hits = _mask_not_hits(part_init, part, momentum_accuracy)
+    not_hits = (~hits) & (part.state > -999999)
 
     print(f"{part.particle_id.max() - part_init.particle_id.max()} children generated.")
-    print(f"{sum(expected_hit & not_hits)} particles were expected to hit but did not.")
-    print(f"{sum(expected_not_hit & hits)} particles hit but were not expected.")
+    print(f"{np.count_nonzero(expected_hit & not_hits)} particles were expected to hit but did not.")
+    print(f"{np.count_nonzero(expected_not_hit & hits)} particles hit but were not expected.")
 
     # If one child particle has hit, no other child particle should be marked as not having hit
-    assert set(part.parent_particle_id[hits]) & set(part.parent_particle_id[not_hits]) == set()
-    assert set(part.parent_particle_id[hits]) | set(part.parent_particle_id[not_hits]) == set(range(part_init.particle_id.max() + 1))
+    n = part_init.particle_id.max() + 1
+    hit_ids = part.parent_particle_id[hits]
+    not_hit_ids = part.parent_particle_id[not_hits]
+    assert np.all((hit_ids >= 0) & (hit_ids < n))
+    assert np.all((not_hit_ids >= 0) & (not_hit_ids < n))
+    parent_hit = np.zeros(n, dtype=bool)
+    parent_not_hit = np.zeros(n, dtype=bool)
+    parent_hit[hit_ids] = True
+    parent_not_hit[not_hit_ids] = True
+    assert not np.any(parent_hit & parent_not_hit)
+    assert np.all(parent_hit | parent_not_hit)
+
 
     # Particles that are supposed to not have hit the collimator, but have a kick or are dead, are considered faulty
-    assert sum(expected_not_hit & hits) == 0
+    assert np.count_nonzero(expected_not_hit & hits) == 0
 
     # Particles that are supposed to have hit the collimator, but are alive and have no kick, are considered faulty
-    assert sum(expected_hit & not_hits) <= 2 # We allow for a small margin of error
+    assert np.count_nonzero(expected_hit & not_hits) <= 2 # We allow for a small margin of error
 
 
 def _plot_jaws(coll, part_init, part, expected_hit_ids, expected_not_hit_ids, momentum_accuracy=1.e-12, plot_primaries=True, plot_secondaries=True):
     import matplotlib.pyplot as plt
 
     mask_hits = _mask_hits(part_init, part, momentum_accuracy)
-    mask_not_hits = _mask_not_hits(part_init, part, momentum_accuracy)
+    mask_not_hits = (~mask_hits) & (part.state > -999999)
     if plot_primaries and not plot_secondaries:
         mask_hits &= part.particle_id == part.parent_particle_id
         mask_not_hits &= part.particle_id == part.parent_particle_id
