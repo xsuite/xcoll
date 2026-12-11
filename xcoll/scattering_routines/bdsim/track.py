@@ -90,7 +90,10 @@ def track_core(coll, part):
         blob = pack_arrays(part, PARTICLE_FIELDS_IN)
         result = unpack_arrays(engine._link.track(bdsim_id, coll.geant4_id, blob, verbosity))
         for ff in PARTICLE_FIELDS_INOUT:
-            getattr(part, ff)[:] = result[ff]
+            # Write into the memory directly, as the link does in-process: assigning
+            # through xtrack's linked arrays (e.g. delta) skips inactive slots, which
+            # are the ones the new particles are in (their state is not updated yet)
+            np.asarray(getattr(part, ff))[:] = result[ff]
     else:
         # With verbosity > 0, the link prints its own view of the element (from BDSIM/Geant4)
         engine._link.link.TrackXSuite(bdsim_id, coll.geant4_id, part, verbosity)
