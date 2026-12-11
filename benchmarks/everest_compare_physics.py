@@ -105,6 +105,7 @@ from xcoll.interaction_record.interaction_record import (
 
 WORKLOAD_VERSION = 5
 DEFAULT_REFERENCE = DEFAULT_DATA / 'everest_physics_reference'
+DEFAULT_PHYSICS_DATA = DEFAULT_DATA / 'everest_physics_inputs'
 ELEMENT_ENERGIES = (26, 450, 7000)
 LHC_ENERGIES = (450, 7000)
 DEPENDENCIES = ('xobjects', 'xtrack', 'xpart', 'xdeps', 'numpy', 'scipy', 'pandas')
@@ -644,7 +645,7 @@ def add_collect_options(parser):
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--input-reference', type=Path,
                         help='Replay stored initial particles and per-case settings from this reference')
-    parser.add_argument('--data',type=Path,default=DEFAULT_DATA)
+    parser.add_argument('--data',type=Path,default=DEFAULT_PHYSICS_DATA)
     parser.add_argument('--cases',nargs='+',choices=[*ELEMENT_CASES,'lhc'])
     parser.add_argument('--particles',type=int,default=100_000)
     parser.add_argument('--lhc-particles',type=int,default=12_000)

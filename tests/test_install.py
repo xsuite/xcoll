@@ -187,24 +187,26 @@ def test_install_single_existing_marker(beam, aper, test_context):
     # Test normal collimator
     name = 'tcp.d6l7.b1' if beam == 1 else 'tcp.d6r7.b2'
     assert not isinstance(line[name], xc.EverestCollimator)
-    # We will give the Drift at the location of the collimator a length
-    # (and subtract that from the drifts before and after), to test the correct placement
+    # Make the placeholder shorter than the installed collimator to test
+    # the fallback insertion, independently of its original length.
+    # Redistribute the difference symmetrically to preserve its centre.
     tab = line.get_table()
     existing_length = 0.12
-    line[name].length += existing_length
+    delta_length = existing_length - line[name].length
+    line[name].length = existing_length
     idx = tab.rows.indices[[name]][0]
     while True:
         idx -= 1
         if tab.element_type[idx].startswith('Drift'):
-            assert line[idx].length > existing_length/2
-            line[idx].length -= existing_length/2
+            assert line[idx].length > delta_length/2
+            line[idx].length -= delta_length/2
             break
     idx = tab.rows.indices[[name]][0]
     while True:
         idx += 1
         if tab.element_type[idx].startswith('Drift'):
-            assert line[idx].length > existing_length/2
-            line[idx].length -= existing_length/2
+            assert line[idx].length > delta_length/2
+            line[idx].length -= delta_length/2
             break
     tt = line.get_table()
     pos_centre = tt['s', name] + line[name].length/2
