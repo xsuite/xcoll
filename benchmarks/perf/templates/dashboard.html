@@ -597,7 +597,7 @@ function renderPRBenchmarks(r=selectedPRRun('prRun')){
  const comparable=rows.filter(x=>Number.isFinite(x.delta));
  const sorted=rows.slice().sort((a,b)=>(b.delta??-Infinity)-(a.delta??-Infinity));
  const max=Math.max(10,...comparable.map(x=>Math.abs(x.delta)));
- for(const row of sorted.slice(0,30)){
+ for(const row of sorted){
   if(!Number.isFinite(row.delta))continue;
   const line=elem('div',undefined,'pr-bar-row');line.style.cssText='display:grid;grid-template-columns:minmax(160px,1fr) 3fr 75px;gap:12px;align-items:center;margin-bottom:7px;font-size:11px';
   const qualified=qualifiedPRTiming(row);
