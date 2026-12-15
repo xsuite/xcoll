@@ -12,6 +12,7 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 from .metrics import load_config, workload, observables, too_different, workload_differences
+from .invalid_measurements import invalid_measurement
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,9 @@ def _name(entry):
 
 def compare_entry(old, new, config):
     name = _name(new)
+    invalid = invalid_measurement(old, config) or invalid_measurement(new, config)
+    if invalid:
+        return Result(name, 'INVALID', invalid)
     differences = workload_differences(workload(old, config), workload(new, config), config)
     if differences:
         return Result(name, 'INCOMPATIBLE', 'Benchmark workload parameters differ', differences)
@@ -97,7 +101,7 @@ def main(argv=None):
     print('Checks are a screening tool; full scientific validation belongs in tests.')
     if {'CHANGED', 'INCOMPATIBLE'} & failed:
         return 1
-    if {'MISSING', 'UNVERIFIED'} & failed and not a.allow_unverified:
+    if 'INVALID' in failed or ({'MISSING', 'UNVERIFIED'} & failed and not a.allow_unverified):
         return 2
     return 0
 

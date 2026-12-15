@@ -1,0 +1,56 @@
+name: Xcoll compiler experiment (unpublished)
+
+on:
+  workflow_dispatch:
+    inputs:
+      repeats:
+        description: 'Number of sessions per compiler configuration'
+        type: choice
+        options: ['1', '2', '3']
+        default: '2'
+      xsuite_version:
+        description: 'Optional Xsuite version (empty means latest resolved once)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  experiment:
+    if: github.repository == 'xsuite/xcoll' && github.ref == 'refs/heads/main'
+    runs-on:
+      group: xcoll-benchmarks
+      labels: [self-hosted, linux, x64, xcoll-bench-cpu]
+    timeout-minutes: 360
+    concurrency:
+      group: xcoll-cern-benchmark-cpu
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Run isolated compiler experiment
+        shell: bash
+        env:
+          REPEATS: ${{ inputs.repeats }}
+          XSUITE_VERSION: ${{ inputs.xsuite_version }}
+        run: |
+          set -euo pipefail
+          bash benchmarks/perf/compiler_experiment.sh --exclusive \
+            --output "$RUNNER_TEMP/xcoll-compiler-output-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --repeats "$REPEATS" --xsuite "$XSUITE_VERSION"
+      - name: Upload experiment results (never publish as reference history)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcoll-compiler-experiment-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/xcoll-compiler-output-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Remove experiment outputs from runner
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/xcoll-compiler-output-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"

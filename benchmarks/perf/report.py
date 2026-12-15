@@ -7,9 +7,9 @@ The input may be a JSON file, a directory, or a list of paths. Paths are
 resolved from the invoking directory; project defaults live in perf.paths.
 
 Normal/local reports retain one column per JSON file. ``--online`` merges
-scheduled full/FLUKA/Geant4 runs from the same physical CERN VM and UTC day
-only when their tested revision, release, and common dependency versions match.
-Each component retains its own revision, timestamp, and dependency versions.
+scheduled full/FLUKA/Geant4 runs from the same physical CERN VM, scheduling
+day, tested revision and release. Dependencies are recorded per component;
+differences are displayed, not used to split otherwise matching columns.
 """
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ from pathlib import Path
 
 from .compare_physics import compare_documents
 from .dependencies import EXTERNAL_NAMES
+from .invalid_measurements import invalid_observables, invalid_status
 from .metrics import (load_config, limits, observables, workload,
                       comparison_signature, workload_differences)
 from .paths import results_dir
@@ -80,6 +81,9 @@ def read_runs(paths, config=None, *, online=False):
         branch = ci.get('source_branch') or commit.get('branch') or 'unknown'
         stamp = str(data.get('datetime') or '')
         profile = ci.get('profile') or ''
+        created = ci.get('workflow_created_at') or legacy_workflow_date(path, ci)
+        schedule_day = (created or stamp)[:10] if ci.get('trigger') == 'schedule' else ''
+        versions = data.get('xsuite_versions') or {}
         # Xcoll release/version is stored by pytest-benchmark's metadata hook.
         release = str(ci.get('release') or (data.get('xsuite_versions') or {}).get('xcoll') or 'unknown')
         entries = []
@@ -93,15 +97,18 @@ def read_runs(paths, config=None, *, online=False):
                 continue
             extra = b.get('extra_info') or {}
             obs = observables(b, config)
+            name = b.get('fullname') or b.get('name') or 'unnamed'
+            invalid = invalid_observables(name, obs)
             entries.append({
-                'name': b.get('fullname') or b.get('name') or 'unnamed',
+                'name': name,
+                'invalid': invalid,
                 'group': b.get('group') or 'Ungrouped',
                 'median': median, 'stddev': stats.get('stddev'),
                 'rounds': stats.get('rounds'),
                 'signature': comparison_signature(workload(b, config), config),
                 'observables': obs, 'tolerances': limits(config, obs),
                 # Only compact physics status, never detailed particle arrays.
-                'physics': extra.get('physics_check'),
+                'physics': invalid_status(invalid) if invalid else extra.get('physics_check'),
                 'extra': {k: v for k, v in extra.items() if k not in {'physics', 'raw_physics', 'particle_data'}},
                 'sha': sha, 'profile': profile, 'datetime': stamp,
                 'compiler': data.get('compiler') or {},
@@ -110,16 +117,47 @@ def read_runs(paths, config=None, *, online=False):
             runs.append({
                 'id': f"{ci['run_id']}-{ci.get('run_attempt', '')}" if ci.get('run_id') else path.name,
                 'datetime': stamp, 'sha': sha, 'branch': branch,
+                'schedule_day': schedule_day, 'workflow_created_at': created,
                 'release': release, 'machine': machine_key, 'testbed': testbed,
                 'host': '', 'physical_host': physical_host,
                 'trigger': ci.get('trigger') or '',
-                'versions': data.get('xsuite_versions') or {},
+                'versions': versions,
                 'profile': profile, 'entries': entries,
                 'components': [{'profile': profile, 'sha': sha, 'datetime': stamp,
-                                'release': release, 'versions': data.get('xsuite_versions') or {}}],
+                                'workflow_created_at': created,
+                                'release': release, 'versions': versions}],
             })
     runs.sort(key=lambda r: (r['datetime'], r['id']))
+    annotate_dependencies(runs)
     return merge_daily(runs) if online else runs
+
+
+def legacy_workflow_date(path, ci):
+    """Optional sidecar for old immutable history records, indexed by run ID."""
+    sidecar = path.parent / 'workflow-dates.json'
+    if not ci.get('run_id') or not sidecar.is_file():
+        return ''
+    return json.loads(sidecar.read_text(encoding='utf-8')).get(str(ci['run_id']), '')
+
+
+def dependency_differences(before, after):
+    return [f'{name}: {before.get(name) or "unrecorded"} -> {after.get(name) or "unrecorded"}'
+            for name in sorted(before.keys() | after.keys())
+            if before.get(name) != after.get(name)]
+
+
+def annotate_dependencies(runs):
+    """Compare each profile with its previous scheduled run on the same host."""
+    previous = {}
+    for run in runs:
+        if run['trigger'] != 'schedule':
+            continue
+        key = (run['physical_host'] or run['machine'], run['branch'], run['profile'])
+        old = previous.get(key)
+        differences = dependency_differences(old['versions'], run['versions']) if old else []
+        run['dependency_changes'] = differences
+        run['components'][0]['dependency_changes'] = differences
+        previous[key] = run
 
 
 def _common_versions(run):
@@ -129,20 +167,20 @@ def _common_versions(run):
 
 
 def merge_daily(runs):
-    """Group scheduled CERN profiles only for a matching software configuration."""
+    """Group by schedule day, host and tested Xcoll revision, not dependencies."""
     buckets = defaultdict(list)
     singles = []
     for run in runs:
         if (run['trigger'] == 'schedule' and run['profile'] in ONLINE_PROFILES and
                 run['physical_host'] and run['branch'] == 'main' and
                 len(run['datetime']) >= 10 and run['sha'] != 'unknown'):
-            key = (run['datetime'][:10], run['physical_host'], run['branch'],
-                   run['sha'], run['release'], _common_versions(run))
+            key = (run.get('schedule_day') or run['datetime'][:10],
+                   run['physical_host'], run['branch'], run['sha'], run['release'])
             buckets[key].append(run)
         else:
             singles.append(run)
-    for (date, host, branch, sha, release, versions), matches in buckets.items():
-        # One result per profile and configuration; retain the latest successful retry.
+    for (date, host, branch, sha, release), matches in buckets.items():
+        # One result per profile; retain the latest successful retry.
         most_recent = {r['profile']: r for r in sorted(matches, key=lambda r: (r['datetime'], r['id']))}
         chosen = sorted(most_recent.values(), key=lambda r: (r['datetime'], r['profile']))
         entries = []
@@ -150,17 +188,30 @@ def merge_daily(runs):
         for r in chosen:
             entries.extend(r['entries'])
             components.extend(r['components'])
-        fingerprint = hashlib.sha256(json.dumps([release, versions]).encode('utf-8')).hexdigest()
+        common = set(_common_versions(chosen[0]))
+        for r in chosen[1:]:
+            common.intersection_update(_common_versions(r))
+        mixed = any(_common_versions(r) != _common_versions(chosen[0]) for r in chosen[1:])
+        differences = [f"{r['profile']}: {d}" for r in chosen
+                       for d in r.get('dependency_changes', [])]
+        if mixed:
+            for r in chosen[1:]:
+                differences.extend(f"{chosen[0]['profile']} vs {r['profile']}: {d}"
+                                   for d in dependency_differences(dict(_common_versions(chosen[0])),
+                                                                   dict(_common_versions(r))))
+        fingerprint = hashlib.sha256(json.dumps([release]).encode('utf-8')).hexdigest()
         singles.append({
             'id': f'daily:{date}:{host}:{branch}:{sha}:{fingerprint}',
-            'datetime': max(r['datetime'] for r in chosen),
+            'datetime': max(r['datetime'] for r in chosen), 'schedule_day': date,
             'sha': sha, 'branch': branch, 'release': release,
             'machine': chosen[-1]['machine'], 'testbed': 'cern-daily',
             'host': '', 'physical_host': host, 'trigger': 'schedule',
-            'versions': dict(versions), 'profile': 'daily',
+            'versions': dict(sorted(common)), 'profile': 'daily',
+            'dependency_changes': differences, 'mixed_dependencies': mixed,
             'components': components, 'entries': entries,
         })
-    return sorted(singles, key=lambda r: (r['datetime'], r['id']))
+    return sorted(singles, key=lambda r: (r.get('schedule_day') or r['datetime'][:10],
+                                          r['datetime'], r['id']))
 
 
 def read_pr_records(paths):
@@ -190,6 +241,21 @@ def prepare_pr_records(records, config):
         rows = []
         for original in record['rows']:
             row = dict(original)
+            bad_base = invalid_observables(row['name'], row.get('base_observables'))
+            bad_candidate = invalid_observables(row['name'], row.get('candidate_observables'))
+            if bad_base or bad_candidate:
+                row['saved_timing_status'] = row.get('timing_status')
+                if bad_base:
+                    row['base'] = None
+                if bad_candidate:
+                    row['candidate'] = None
+                row['delta'] = None
+                row['timing_status'] = 'Invalid timing'
+                row['pair'] = invalid_status(bad_base or bad_candidate)
+                if bad_candidate:
+                    row['scheduled'] = invalid_status(bad_candidate)
+                rows.append(row)
+                continue
             a, b = row.get('base_workload'), row.get('candidate_workload')
             if a is not None and b is not None:
                 row['workload_differences'] = list(workload_differences(a, b, config))

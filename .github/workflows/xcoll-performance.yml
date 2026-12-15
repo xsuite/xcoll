@@ -277,6 +277,7 @@ jobs:
 
       - name: Package a permanent record
         env:
+          GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ needs.benchmark_cern.outputs.sha || needs.benchmark_other_ref.outputs.sha }}
           SOURCE_BRANCH: ${{ github.event_name == 'schedule' && 'main' || inputs.target_ref }}
           PROFILE: ${{ github.event_name == 'schedule' && 'full' || inputs.profile }}
@@ -288,6 +289,7 @@ jobs:
             --input downloaded/benchmarks/results \
             --output "$RUNNER_TEMP/xcoll-packed" \
             --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+            --workflow-created-at "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)" \
             --sha "$SOURCE_SHA" --branch "$SOURCE_BRANCH" \
             --profile "$PROFILE" --trigger "$SOURCE_TRIGGER" --physical-host "$PHYSICAL_HOST" \
             --dependencies downloaded/benchmark-dependencies.txt \

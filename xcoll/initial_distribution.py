@@ -29,10 +29,10 @@ def generate_pencil_on_collimator(line, name, num_particles, *, side='+-', penci
         raise ValueError("Need to assign optics to collimators before generating pencil distribution!")
 
     num_particles = int(num_particles)
-    tt = line.get_table()
-    if _capacity is None and len(tt.rows.match(
-            element_type='Fluka.*|Geant4.*')) > 0:
-        _capacity = 5*num_particles
+    if _capacity is None and _longitudinal_coords is None:
+        types = set(line.tracker._tracker_data_base._line_table.element_type)
+        if any(t.startswith(('Fluka', 'Geant4')) for t in types):
+            _capacity = 5*num_particles
 
     # Define the plane (angles and tolerance in radians)
     angle = coll.angle_rad
@@ -103,9 +103,15 @@ def generate_pencil_on_collimator(line, name, num_particles, *, side='+-', penci
             assert part.start_tracking_at_element == part_min.start_tracking_at_element
             return part
 
-    pencil, p_pencil, transverse_norm, p_transverse_norm, match_at_exit, match_at_element = \
+    pencil, p_pencil, transverse_norm, p_transverse_norm, match_at_exit, match_at_element, tw_at_s = \
                     _generate_4D_pencil_one_jaw(line, name, num_particles, plane, side,
                                                 impact_parameter, pencil_spread, twiss, **kwargs)
+
+    # Reuse local optics unless the caller overrides particle-building options.
+    if len(tw_at_s.s) == 1 and kwargs.keys() <= {'method'} and (
+            kwargs.get('method', tw_at_s.method) == tw_at_s.method):
+        tw_init = tw_at_s.get_twiss_init(at_element=0)
+        kwargs = dict(kwargs, W_matrix=tw_init.W_matrix, particle_on_co=tw_init.particle_on_co)
 
     # Build the particles
     if plane == 'x':
@@ -180,7 +186,6 @@ def generate_delta_from_dispersion(line, at_element, *, plane, position_mm,
 def _generate_4D_pencil_one_jaw(line, name, num_particles, plane, side, impact_parameter,
                                 pencil_spread, twiss=None, **kwargs):
     coll = line[name]
-    beam_sizes = twiss.get_beam_covariance(nemitt_x=coll.reference_optics.nemitt_x, nemitt_y=coll.reference_optics.nemitt_y)
 
     # Is it converging or diverging?
     # TODO: dispersion might change this
@@ -218,17 +223,18 @@ def _generate_4D_pencil_one_jaw(line, name, num_particles, plane, side, impact_p
 
     if is_converging:
         # pencil at front of jaw
-        sigma = beam_sizes.rows[name:f'{name}>>1'][f'sigma_{plane}'][0]
         tw_at_s = twiss.rows[name]
         match_at_element = line.element_names.index(name)
     else:
         # pencil at back of jaw
-        sigma = beam_sizes.rows[name:f'{name}>>1'][f'sigma_{plane}'][1]
         tw_at_s = twiss.rows[f'{name}>>1']
         # Xpart interprets string element names as regular expressions. Use the
         # index here, since a following drift can have a name such as ||drift_1.
         match_at_element = line.element_names.index(name) + 1
 
+    beam_sizes = tw_at_s.get_beam_covariance(nemitt_x=coll.reference_optics.nemitt_x,
+                                             nemitt_y=coll.reference_optics.nemitt_y)
+    sigma = beam_sizes[f'sigma_{plane}'][0]
     dr_sigmas = pencil_spread/sigma
 
     # Collimator plane: generate pencil distribution
@@ -242,7 +248,7 @@ def _generate_4D_pencil_one_jaw(line, name, num_particles, plane, side, impact_p
     transverse_norm   = np.random.normal(size=num_particles)
     p_transverse_norm = np.random.normal(size=num_particles)
 
-    return pencil, p_pencil, transverse_norm, p_transverse_norm, not is_converging, match_at_element
+    return pencil, p_pencil, transverse_norm, p_transverse_norm, not is_converging, match_at_element, tw_at_s
 
 
 def _generate_longitudinal_dist(line, num_particles, sigma_z, longitudinal):
