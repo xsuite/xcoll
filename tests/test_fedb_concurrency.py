@@ -10,7 +10,7 @@ import sys
 
 import pytest
 
-from xcoll._config import _atomic_json_dump
+from xcoll.xaux.fileio import _atomic_json_dump
 from xcoll.xaux import FsPath
 
 

@@ -132,3 +132,20 @@ def test_explicit_storage_does_not_require_home(monkeypatch, tmp_path):
     assert data == tmp_path / 'data'
     assert lib == tmp_path / 'lib' / _config.__version__
     assert not config.parent.exists()
+
+
+def test_config_external_change_is_not_overwritten(tmp_path, monkeypatch):
+    file = _config.FsPath(tmp_path / 'config.json')
+    file.write_text('{}')
+    external = '{"fluka": {"flair": "/opt/flair"}}'
+    read_config = _config._read_config
+
+    def read_and_modify(path, legacy_dir):
+        data = read_config(path, legacy_dir)
+        path.write_text(external)
+        return data
+
+    monkeypatch.setattr(_config, '_read_config', read_and_modify)
+    with pytest.raises(RuntimeError, match='Protected file changed'):
+        _config._update_config(file, tmp_path, 'fluka', 'fluka', _config.FsPath('/opt/fluka'))
+    assert file.read_text() == external

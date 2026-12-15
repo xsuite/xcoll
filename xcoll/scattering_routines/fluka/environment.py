@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from ...xaux.filelock import FileLock
 
 from ...package_env import BaseInterface
-from ..._config import _atomic_copy
+from ...xaux.fileio import _atomic_copy
 from ...general import _pkg_root
 from ...xaux import FsPath, track_construction, temporary_cwd
 

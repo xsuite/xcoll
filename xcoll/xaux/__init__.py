@@ -14,3 +14,4 @@ from .constructor import (
     super_if_being_constructed
 )
 from .context import temporary_cwd
+from .filelock import FileLock

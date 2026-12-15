@@ -9,12 +9,12 @@ import json
 import hashlib
 import sysconfig
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from warnings import warn
 
 from .general import __version__
 from .xaux import FsPath
 from .xaux.filelock import FileLock
+from .xaux.fileio import _atomic_json_dump
 
 
 def _environment_id():
@@ -100,30 +100,15 @@ def _read_config(file, legacy_dir):
     return data
 
 
-def _atomic_json_dump(data, path, **kwargs):
-    with TemporaryDirectory(dir=path.parent) as tmp:
-        replacement = FsPath(tmp) / path.name
-        with replacement.open('w') as fid:
-            json.dump(data, fid, **kwargs)
-        os.replace(replacement, path)
-
-
-def _atomic_copy(source, path):
-    with TemporaryDirectory(dir=path.parent) as tmp:
-        replacement = FsPath(tmp) / path.name
-        source.copy_to(replacement, method='mount')
-        os.replace(replacement, path)
-
-
 def _update_config(file, legacy_dir, section, key, value):
     file = Path(file).resolve()
     file.parent.mkdir(parents=True, exist_ok=True)
     # Lock the read-modify-write operation, not just the final replacement.
-    with FileLock(str(file) + '.lock', timeout=60):
+    with FileLock(str(file) + '.lock', timeout=60, protected_file=file) as lock:
         data = _read_config(file, legacy_dir)
         paths = data.setdefault(section, {})
         if value is None:
             paths.pop(key, None)
         else:
             paths[key] = value.as_posix()
-        _atomic_json_dump(data, file, indent=4)
+        _atomic_json_dump(data, file, indent=4, before_replace=lock.check_integrity)

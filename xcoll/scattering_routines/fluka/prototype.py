@@ -14,7 +14,7 @@ import xobjects as xo
 from .environment import format_fluka_float
 from ...beam_elements.base import BaseCollimator
 from ...materials import Material
-from ..._config import _atomic_copy, _atomic_json_dump
+from ...xaux.fileio import _atomic_copy, _atomic_json_dump
 from ...xaux import FsPath
 
 
