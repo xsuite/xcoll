@@ -96,11 +96,11 @@ that account. Follow CERN policies for access to licensed FLUKA software and
 network resources. If suspicious code must be tested, do not use this workflow;
 manual approval alone is not adequate isolation for untrusted execution.
 
-## 3. Dispatch paired FLUKA or Geant4 measurements
+## 3. Dispatch paired FLUKA, Geant4, or BDSIM measurements
 
 Choose the **Xcoll external performance (PR)** workflow from the Actions tab.
 Enter the open PR number, the full 40-character **reviewed head SHA**, and
-`fluka` or `geant4`. Select main as the workflow branch. Alternatively:
+`fluka`, `geant4`, or `bdsim`. Select main as the workflow branch. Alternatively:
 
 ```sh
 # Inspect the PR and review the exact head before copying the full SHA.
@@ -111,7 +111,7 @@ gh workflow run xcoll-performance-external-pr.yml --repo xsuite/xcoll --ref main
   -f approved_head_sha=REPLACE_WITH_REVIEWED_40_CHARACTER_SHA
 ```
 
-Repeat with `engine=geant4` if both engines are needed. Approve the environment
+Repeat with `engine=geant4` or `engine=bdsim` if more engines are needed. Approve the environment
 job once the resolver has reported the exact base/head/merge pair. The merge
 can have a historical first parent, provided it belongs to main history and
 its second parent is the explicitly reviewed current PR head. No branch is
@@ -123,9 +123,13 @@ review and dispatch. Use a fresh dispatch for retries, not rerun-failed-jobs.
 Both revisions run sequentially on the same CERN VM, with separate temporary
 Conda environments and XCOLL_PATH directories. The candidate reuses the base
 Conda explicit specification and pip dependency lock (except Xcoll); its
-interface and kernels are rebuilt. The engine-specific benchmark mark selects
-FLUKA or Geant4. The job shares `xcoll-cern-benchmark-cpu` with CPU, FLUKA, and
-Geant4 scheduled benchmarks, with queueing rather than cancellation. The
+interface and kernels are rebuilt. BDSIM is the exception: it is built from
+source (until the xcoll link changes are released) by
+`.github/scripts/build-bdsim.sh`, cached on the machine, and shared by both
+revisions, each in a disposable virtual environment on top of it (the pip lock
+is reused in the same way). The engine-specific benchmark mark selects
+FLUKA, Geant4, or BDSIM. The job shares `xcoll-cern-benchmark-cpu` with CPU, FLUKA,
+Geant4, and BDSIM scheduled benchmarks, with queueing rather than cancellation. The
 existing GitHub-hosted CPU PR workflow is not affected.
 
 These are **paired external-engine comparisons**, not comparisons against a
@@ -143,7 +147,7 @@ same history-writer queue as the CPU publisher. It reuses the existing Pages
 deployment workflow and its queue. Existing CPU PR records remain readable
 without conversion. Choose **Pull Requests**, the PR number, and a benchmark
 revision. The overview and benchmark details automatically combine the latest
-published CPU, FLUKA, and Geant4 run for the exact same base, head, and merge
+published CPU, FLUKA, Geant4, and BDSIM run for the exact same base, head, and merge
 SHAs. Missing profiles are explicitly listed; an older or newer tested pair
 gets its own revision choice rather than being silently mixed in. Each profile
 retains its original machine, workflow link, timestamp, and scheduled physics

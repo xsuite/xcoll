@@ -16,7 +16,7 @@ on:
         description: 'External engine'
         required: true
         type: choice
-        options: [fluka, geant4]
+        options: [fluka, geant4, bdsim]
       compile_workers:
         description: 'Compiler workers (0 = sequential)'
         type: choice
@@ -93,6 +93,8 @@ jobs:
       BENCHMARK_FLUKA_VERSION: ${{ vars.BENCHMARK_FLUKA_VERSION }}
       BENCHMARK_LINEBUILDER_VERSION: ${{ vars.BENCHMARK_LINEBUILDER_VERSION }}
       BENCHMARK_FLUKAIO_VERSION: ${{ vars.BENCHMARK_FLUKAIO_VERSION }}
+      # BDSIM build cache, shared with xcoll-performance-bdsim.yml
+      BDSIM_CACHE_ROOT: /home/xcollrunner/xcoll-bdsim-cache
       ENGINE: ${{ inputs.engine }}
       COMPILE_WORKERS: ${{ inputs.compile_workers }}
       BASE_SHA: ${{ needs.resolve.outputs.base }}

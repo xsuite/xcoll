@@ -2,7 +2,7 @@
 
 This runbook describes the workflows in `xsuite/xcoll` on `main` (reviewed at `cbf03dc7`). It covers the CERN reference machine, GitHub-hosted PR and publication jobs, external engines, history, Pages, and local development. Repository and organisation settings are not stored in Git: verify the settings below when rebuilding the service. The VM flavour, hostname, project, and FLUKA installation paths are site-specific; the examples below are recommendations, not a record of the current VM's exact settings.
 
-For independent manual physics validation, PR dashboard results, and administrator-approved FLUKA/Geant4 PR runs on the same CERN VM, see [PR_WORKFLOWS.md](PR_WORKFLOWS.md). Complete its opt-in and runner-group setup before enabling external PR execution.
+For independent manual physics validation, PR dashboard results, and administrator-approved FLUKA/Geant4/BDSIM PR runs on the same CERN VM, see [PR_WORKFLOWS.md](PR_WORKFLOWS.md). Complete its opt-in and runner-group setup before enabling external PR execution.
 
 ## 1. Workflow architecture
 
@@ -12,7 +12,6 @@ For independent manual physics validation, PR dashboard results, and administrat
 | `xcoll-performance-fluka.yml` | Daily 05:37 UTC; manual | CERN |
 | `xcoll-performance-geant4.yml` | Daily 08:57 UTC; manual | CERN |
 | `xcoll-performance-bdsim.yml` | Daily 10:27 UTC; manual | CERN |
-| `xcoll-tests-bdsim.yml` | Daily 11:17 UTC; manual (BDSIM engine tests, not benchmarks) | CERN |
 | `xcoll-performance-pr.yml` | Non-draft PR to main, excluding `release/` | `ubuntu-24.04`, paired base and merge revision |
 | `xcoll-performance-publish.yml` | Reusable workflow called by FLUKA/Geant4/BDSIM | `ubuntu-24.04` |
 | `xcoll-performance-pr-publish.yml` | Successful PR benchmark `workflow_run` | `ubuntu-24.04` |
@@ -62,7 +61,6 @@ xsuite/xcoll/.github/workflows/xcoll-performance.yml@refs/heads/main
 xsuite/xcoll/.github/workflows/xcoll-performance-fluka.yml@refs/heads/main
 xsuite/xcoll/.github/workflows/xcoll-performance-geant4.yml@refs/heads/main
 xsuite/xcoll/.github/workflows/xcoll-performance-bdsim.yml@refs/heads/main
-xsuite/xcoll/.github/workflows/xcoll-tests-bdsim.yml@refs/heads/main
 ```
 
 See [GitHub runner group access](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access). Verify that the organisation plan offers workflow restrictions. Repository-only restrictions and labels are not a security boundary for a public repository. If the selected-workflow restriction is unavailable, do not treat the current setup as safely isolated; use a private orchestration repository and change the workflow design before exposing a persistent CERN runner. Keep reviewed main protected, particularly `.github/workflows/` and benchmark tooling.
@@ -121,7 +119,7 @@ FLUKA needs an authorised, working local installation accessible to the runner a
 | `BENCHMARK_LINEBUILDER_VERSION` | Optional accurate version override |
 | `BENCHMARK_FLUKAIO_VERSION` | Optional accurate version override |
 
-As `xcollrunner`, verify each path is readable, executables are executable, shared libraries resolve, and `gfortran --version` works. `benchmarks/perf/setup_external.py` configures and compiles the Python interface inside the disposable job environment and imports FEDB if provided. Avoid fabricated version overrides; record actual installed versions. Geant4 needs no external machine installation or variables: the job installs `bdsim-g4`, its pinned HDF5/expat dependencies, and the C++ toolchain in its own Conda environment, then compiles the interface. See the current workflow for exact package pins. The BDSIM engine (`xcoll-performance-bdsim.yml`, `xcoll-tests-bdsim.yml`) also needs no machine installation (not even Miniforge): `.github/scripts/build-bdsim.sh` downloads micromamba, installs the BDSIM dependencies, and builds BDSIM from source until the xcoll link changes are released. The build, micromamba, and the Conda environment are cached in `/home/xcollrunner/xcoll-bdsim-cache` (one build, per BDSIM commit and package list; a few GB); the first run after a change of commit takes the extra build time.
+As `xcollrunner`, verify each path is readable, executables are executable, shared libraries resolve, and `gfortran --version` works. `benchmarks/perf/setup_external.py` configures and compiles the Python interface inside the disposable job environment and imports FEDB if provided. Avoid fabricated version overrides; record actual installed versions. Geant4 needs no external machine installation or variables: the job installs `bdsim-g4`, its pinned HDF5/expat dependencies, and the C++ toolchain in its own Conda environment, then compiles the interface. See the current workflow for exact package pins. The BDSIM engine (`xcoll-performance-bdsim.yml`, and `bdsim` in `xcoll-performance-external-pr.yml`) also needs no machine installation (not even Miniforge): `.github/scripts/build-bdsim.sh` downloads micromamba, installs the BDSIM dependencies, and builds BDSIM from source until the xcoll link changes are released. The build, micromamba, and the Conda environment are cached in `/home/xcollrunner/xcoll-bdsim-cache` (one build, per BDSIM commit and package list; a few GB); the first run after a change of commit takes the extra build time.
 
 ## 7. History branch and rulesets
 

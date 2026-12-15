@@ -2,9 +2,9 @@
 # Build BDSIM with its python bindings, including everything needed for it: a
 # micromamba installation, a conda environment with the dependencies of BDSIM, and
 # BDSIM itself. A finished build is reused (it is cached per BDSIM commit and
-# configuration). Used by the BDSIM workflows on the CERN runner
-# (xcoll-tests-bdsim.yml and xcoll-performance-bdsim.yml), but it works the same
-# locally:
+# configuration). Used by the BDSIM benchmarks on the CERN runner
+# (xcoll-performance-bdsim.yml, and the bdsim engine of
+# xcoll-performance-external-pr.yml), but it works the same locally:
 #
 #     .github/scripts/build-bdsim.sh
 #     source ~/.cache/xcoll-bdsim/<key>/activate.sh  # the exact path is printed

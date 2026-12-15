@@ -29,7 +29,7 @@ def test_resolve_requires_exact_reviewed_head(monkeypatch):
         p.existing_merge(12, HEAD)
 
 
-@pytest.mark.parametrize('kind', ['fluka', 'geant4'])
+@pytest.mark.parametrize('kind', ['fluka', 'geant4', 'bdsim'])
 def test_external_resolves_historical_merge(tmp_path, monkeypatch, kind):
     env = dict(GITHUB_REPOSITORY=p.REPO, KIND=kind, PR_NUMBER='12',
                GITHUB_EVENT_NAME='workflow_dispatch', GITHUB_REF='refs/heads/main',

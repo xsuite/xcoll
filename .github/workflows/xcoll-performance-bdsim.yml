@@ -2,7 +2,8 @@ name: Xcoll performance (BDSIM)
 
 # BDSIM engine benchmarks (benchmarks/bench_bdsim.py). BDSIM is built by
 # .github/scripts/build-bdsim.sh (from source, until the xcoll link changes are
-# released), cached on the runner, and shared with xcoll-tests-bdsim.yml.
+# released), cached on the runner, and shared with the bdsim engine of
+# xcoll-performance-external-pr.yml.
 
 on:
   workflow_dispatch:

@@ -408,7 +408,7 @@ function compareSets(){
 function prRunKey(r){return r?`${r.run_id}-${r.attempt}`:'';}
 function prRunLabel(r){return r.kind==='physics'?'Everest physics':({fluka:'FLUKA',geant4:'Geant4',bdsim:'BDSIM'}[r.profile]||'CPU');}
 function samePRRevision(a,b){return !!a&&!!b&&a.pr===b.pr&&a.head_sha===b.head_sha&&a.base_sha===b.base_sha&&a.candidate_sha===b.candidate_sha;}
-const PR_ENGINES=['CPU','FLUKA','Geant4'];
+const PR_ENGINES=['CPU','FLUKA','Geant4','BDSIM'];
 function prRevisionKey(r){return r?JSON.stringify([r.pr,r.base_sha,r.head_sha,r.candidate_sha]):'';}
 // Input order is newest first. Each component is an original paired measurement;
 // never pool timings across engines, machines, or different revision pairs.
