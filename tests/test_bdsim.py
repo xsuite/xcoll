@@ -57,6 +57,32 @@ def test_link_api_version(monkeypatch, old_version):
 
 @pytest.mark.bdsim
 @needs_rpyc
+def test_neutral_particles_warning():
+    # The BDSIM link does not return neutral particles yet: warn when they are requested
+    import warnings
+    _stop_if_running()
+    coll = xc.BdsimCollimator(length=0.6, jaw=0.001, material='Ti')
+    xc.bdsim.engine.particle_ref = particle_ref
+    try:
+        xc.bdsim.engine.return_none = True
+        xc.bdsim.engine.return_photons = True
+        with pytest.warns(UserWarning, match='does not return neutral particles'):
+            xc.bdsim.engine.start(elements=coll, seed=1993)
+        xc.bdsim.engine.stop(clean=True)
+
+        # Not with the default settings
+        xc.bdsim.engine.reset_physics_settings()
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            xc.bdsim.engine.start(elements=coll, seed=1993)
+        assert not any('neutral particles' in str(ww.message) for ww in caught)
+    finally:
+        xc.bdsim.engine.stop(clean=True)
+        xc.bdsim.engine.reset_physics_settings()
+
+
+@pytest.mark.bdsim
+@needs_rpyc
 def test_reload_bdsim():
     # With re-entry protection (rpyc), every start runs BDSIM in a new process,
     # such that the engine can be restarted. The same seed gives the same result.

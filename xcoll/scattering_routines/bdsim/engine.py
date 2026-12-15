@@ -4,6 +4,7 @@
 # ######################################### #
 
 import gc
+import warnings
 import numpy as np
 from numbers import Number
 
@@ -149,10 +150,25 @@ class BdsimEngine(BaseEngine):
         # The only thing left in kwargs are parameters to start the engine
         return input_file, kwargs
 
+    def _warn_neutral_particles(self):
+        # TODO: the BDSIM link does not return neutral particles yet (it drops them
+        #       before they reach xcoll), so they can't be returned as for Geant4/FLUKA
+        ps = self._physics_settings
+        requested = [ff for ff in ps._neutral_only_return_leaf_flags if getattr(ps, ff)]
+        if ps.return_neutral:
+            requested = ['return_neutral'] + requested
+        if requested:
+            warnings.warn(f"The BDSIM engine does not return neutral particles yet, but "
+                          f"{', '.join(requested)} is requested: these particles will not be "
+                          f"returned, and their energy is counted as deposited by their "
+                          f"parent (or as its ionisation loss, if the parent survives).",
+                          UserWarning, stacklevel=3)
+
     def _start_engine(self, **kwargs):
         # Refuse a BDSIM build without the link changes xcoll relies on (checked in this
         # process, before anything is started; the rpyc server uses the same environment)
         self.interface.assert_link_api_version()
+        self._warn_neutral_particles()
 
         # --- create the BDSIM link interface ---
         # Reference kinetic energy, in CLHEP internal units (MeV): eV -> MeV
