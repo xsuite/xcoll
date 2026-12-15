@@ -83,6 +83,8 @@ def track_core(coll, part):
     # Snapshot before BDSIM touches the arrays
     state_in  = part.state.copy()
     delta_in  = np.asarray(part._delta).copy()
+    chi_in    = np.asarray(part.chi).copy()
+    qratio_in = np.asarray(part.charge_ratio).copy()
     energy_in = np.asarray(part.energy).copy()
     sent      = state_in > 0                      # TrackXSuite sends all active particles
     free_in   = state_in == LAST_INVALID_STATE    # slots available for secondaries
@@ -209,9 +211,15 @@ def track_core(coll, part):
     # energy, that delta differs from the incoming one only by round-off (from the
     # conversion to a momentum and back, with Geant4's reference momentum): put back
     # the incoming delta exactly, so that such particles are not changed at all.
+    # The mass and charge are restored as well, as BDSIM can return a slightly different
+    # mass (e.g. the PDG mass for a secondary that was created with Geant4's dynamic
+    # mass): delta is normalised to the mass, so the incoming delta is only consistent
+    # with the incoming mass (otherwise the energy changes by E*dm/m).
     no_loss = survived & (E_diff < precision)
     E_diff[no_loss] = 0.
     if np.any(no_loss):
+        np.asarray(part.chi)[no_loss] = chi_in[no_loss]
+        np.asarray(part.charge_ratio)[no_loss] = qratio_in[no_loss]
         part._update_energy_deviations(delta=delta_in.copy(), mask=no_loss)
     surv_prim = survived & ~was_sec
     surv_sec  = survived &  was_sec
