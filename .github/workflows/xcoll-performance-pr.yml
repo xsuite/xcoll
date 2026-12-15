@@ -76,7 +76,7 @@ jobs:
         run: |
           set -euo pipefail
           source "$RUNNER_TEMP/xcoll-pr-base/bin/activate"
-          python -m pytest -m "not fluka and not geant4 and not gpu"
+          python -m pytest -m "not fluka and not geant4 and not bdsim and not gpu"
 
       - name: Prepare PR benchmark environment
         working-directory: candidate
@@ -100,7 +100,7 @@ jobs:
         run: |
           set -euo pipefail
           source "$RUNNER_TEMP/xcoll-pr-candidate/bin/activate"
-          python -m pytest -m "not fluka and not geant4 and not gpu"
+          python -m pytest -m "not fluka and not geant4 and not bdsim and not gpu"
 
       - name: Retrieve latest scheduled physics reference (read-only)
         working-directory: baseline

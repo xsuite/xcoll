@@ -79,6 +79,37 @@ def test_cli_writes_pip_only_lock(tmp_path, monkeypatch):
     assert constraints.read_text() == 'cffi==2.0.0\nxsuite==0.68.0\n'
 
 
+@pytest.mark.parametrize('local', [False, True])
+def test_cli_local_only_freezes_the_virtual_environment(tmp_path, monkeypatch, local):
+    # BDSIM: a virtual environment on top of a shared Conda environment, whose
+    # pip names can differ from the Conda names (python-tzdata vs tzdata)
+    inventory = tmp_path / 'conda.json'
+    inventory.write_text(json.dumps(CONDA))
+    output = tmp_path / 'pip-lock.txt'
+    constraints = tmp_path / 'pip-constraints.txt'
+    freeze_args = []
+    def command(args, **kw):
+        if 'freeze' in args:
+            freeze_args.append(args)
+            if '--local' in args:
+                return 'xsuite==0.68.0\n'
+            return 'tzdata @ file:///home/conda/feedstock_root/work\nxsuite==0.68.0\n'
+        return json.dumps([{'name':'tzdata','version':'2026.6'},
+                           {'name':'xsuite','version':'0.68.0'}])
+    monkeypatch.setattr(pip_lock.subprocess, 'check_output', command)
+    monkeypatch.setattr(pip_lock.metadata, 'version', lambda name: VERSIONS[pip_lock.normalise(name)])
+    argv = ['--conda-inventory', str(inventory), '--output', str(output),
+            '--constraints', str(constraints)]
+    if local:
+        pip_lock.main(argv + ['--local'])
+        assert output.read_text() == 'xsuite==0.68.0\n'
+        assert constraints.read_text() == 'tzdata==2026.6\nxsuite==0.68.0\n'
+    else:
+        with pytest.raises(ValueError, match='Non-portable local pip dependency'):
+            pip_lock.main(argv)
+    assert ('--local' in freeze_args[0]) == local
+
+
 def test_constraints_preserve_conda_versions_but_skip_xcoll():
     inv = [{'name': 'cffi', 'version': '2.0.0'},
            {'name': 'xcoll', 'version': '0.13.1'},

@@ -344,6 +344,8 @@ class FlukaInterface(BaseInterface):
             FlukaPrototype.from_json(file)
 
     def _resolve_linebuilder_path(self, linebuilder):
+        if linebuilder is None:
+            return None    
         linebuilder = FsPath(linebuilder)
         # Check nesting of folders
         file_path = linebuilder / "linebuilder"

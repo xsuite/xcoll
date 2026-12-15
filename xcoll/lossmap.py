@@ -386,7 +386,7 @@ class LossMap:
         energy = kwargs.pop('energy', None)
         if energy is None:
             energy = np.any([tt.startswith('Geant4') or tt.startswith('Fluka')
-                             for tt in self._coll_type])
+                             or tt.startswith('Bdsim') for tt in self._coll_type])
         beam_intensity = kwargs.pop('beam_intensity', None)
         if beam_intensity is not None and self.num_initial > 0:
             beam_intensity /= self.num_initial

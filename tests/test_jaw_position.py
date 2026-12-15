@@ -76,6 +76,21 @@ def test_positions(engine, jaw, angle, tilt):
         xc.geant4.engine.start(elements=coll, relative_energy_cut=0.1, verbose=True)
         particle_ref = xc.geant4.engine.particle_ref
 
+    elif engine == "bdsim":
+        num_part = 50_000
+        capacity = 2*num_part
+        jaw_band = 1e-8
+        jaw_accuracy = 5e-9
+        x_dim = 0.05
+        y_dim = 0.05
+        exact_drift = True
+        if xc.bdsim.engine.is_running():
+            xc.bdsim.engine.stop(clean=True)
+        coll = xc.BdsimCollimator(length=length, jaw=jaw, angle=angle, tilt=tilt, material=material)
+        xc.bdsim.engine.particle_ref = particle_ref
+        xc.bdsim.engine.start(elements=coll, relative_energy_cut=0.1, verbose=True)
+        particle_ref = xc.bdsim.engine.particle_ref
+
     part_init, hit_ids, not_hit_ids = _generate_particles(coll, num_part=num_part, particle_ref=particle_ref,
                                                 jaw_band=jaw_band, jaw_accuracy=jaw_accuracy, angular_spread=1e-3,
                                                 delta_spread=1e-3, zeta_spread=5e-2, exact_drift=exact_drift,
@@ -90,6 +105,8 @@ def test_positions(engine, jaw, angle, tilt):
         xc.fluka.engine.stop(clean=True)
     elif engine == "geant4":
         xc.geant4.engine.stop(clean=True)
+    elif engine == "bdsim":
+        xc.bdsim.engine.stop(clean=True)
 
     # wrong_hit, wrong_not_hit = _plot_jaws(coll, part_init, part, hit_ids, not_hit_ids)
     with flaky_assertions():

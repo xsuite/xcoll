@@ -18,10 +18,11 @@ Some useful commands (always from the `benchmarks` folder):
 
 ```bash
 pytest                         # All available benchmarks
-pytest -m "not fluka and not geant4 and not gpu"  # All ordinary CPU benchmarks
+pytest -m "not fluka and not geant4 and not bdsim and not gpu"  # All ordinary CPU benchmarks
 pytest -m full                 # Only the expensive CPU cases (not the full suite!)
 pytest -m fluka                # FLUKA benchmarks
-pytest -m geant4               # Geant4/BDSIM benchmarks
+pytest -m geant4               # Geant4/BDSIM benchmarks (Geant4 engine)
+pytest -m bdsim                # BDSIM engine benchmarks
 pytest -m gpu                  # GPU benchmarks
 pytest -k crystal              # Only cases with "crystal" in their name
 pytest --collect-only -q       # List the benchmark cases
@@ -151,13 +152,14 @@ The workflows are in `.github/workflows/`. There are three types of measurement:
 | `xcoll-performance.yml` | Full ordinary CPU suite daily (03:17 UTC); manual quick or full | Dedicated CERN VM for main; GitHub-hosted for other refs |
 | `xcoll-performance-fluka.yml` | FLUKA daily (05:37 UTC) or manual | CERN VM |
 | `xcoll-performance-geant4.yml` | Geant4/BDSIM daily (08:57 UTC) or manual | CERN VM |
+| `xcoll-performance-bdsim.yml` | BDSIM engine daily (10:27 UTC) or manual | CERN VM |
 | `xcoll-performance-pr.yml` | Full CPU main vs PR, sequentially on the same machine | GitHub-hosted |
 
 GitHub schedules in UTC by default, and can start late. The CERN jobs share the same concurrency group, with a queue, to ensure that two benchmarks never run on the VM at the same time. The runner is restricted to reviewed main code. See [RUNNERS.md](RUNNERS.md) for the installation and security considerations. In particular, do not run arbitrary PR code on a persistent CERN runner.
 
 Each CERN run creates a disposable Conda environment, installs released Xsuite and the current Xcoll checkout, and prebuilds the selected serial Xsuite kernels. FLUKA and Geant4 also compile their interfaces. The compiler-worker count (`0` for sequential compilation, `2` for two workers) is independent of the serial tracking context. Scheduled runs use `0`; manual runs can choose. The CPU workflow pins Conda GCC/G++ 16.2. We save the compiler and dependency versions and remove the environment afterwards. Released dependencies can change between days.
 
-For FLUKA the machine needs a working installation (including system `tree` and `gfortran`), with the repository Actions variables `XCOLL_FLUKA_ROOT`, `XCOLL_FLUKA_SERVER`, `XCOLL_FLUKAIO_LIB`, `XCOLL_LINEBUILDER_ROOT`, and optionally `XCOLL_FLUKA_FEDB` pointing to the relevant paths. Geant4/BDSIM is installed in its Conda environment. See the respective workflows for the exact package specifications.
+For FLUKA the machine needs a working installation (including system `tree` and `gfortran`), with the repository Actions variables `XCOLL_FLUKA_ROOT`, `XCOLL_FLUKA_SERVER`, `XCOLL_FLUKAIO_LIB`, `XCOLL_LINEBUILDER_ROOT`, and optionally `XCOLL_FLUKA_FEDB` pointing to the relevant paths. Geant4/BDSIM is installed in its Conda environment. See the respective workflows for the exact package specifications. The BDSIM engine needs link changes that are not in a BDSIM release yet: `.github/scripts/build-bdsim.sh` installs micromamba and the BDSIM dependencies, and builds BDSIM from a pinned commit; the build is cached on the machine (shared by the daily and PR BDSIM benchmarks), and each run installs Xsuite and Xcoll in a disposable virtual environment on top of it (after `source <build>/activate.sh`). The script works the same locally, see its header.
 
 For PRs targeting main, we run the PR base revision first, then the PR merge commit on the **same** GitHub-hosted machine, in separate environments with shared dependency constraints and fresh kernels. This gives a direct performance comparison, unlike comparing to the CERN VM. The job summary and artefact contain timing changes and physics comparisons against both the paired main result and the scheduled CPU reference. New commits cancel older runs; draft PRs and `release/` PRs are skipped. Benchmark failures fail the job, while physics comparison flags are informational.
 
@@ -170,9 +172,9 @@ There are two levels of storage:
 - GitHub Actions artefacts contain the detailed pytest-benchmark JSON and the dependency manifests (90 days). This also applies to PRs.
 - The `benchmark-results` branch contains permanent, compact JSON records under `runs/`, frozen PR comparisons under `pr-runs/<PR number>/`, and compressed rolling physics snapshots under `baselines/<physical-host>/`. These are written by the separate publication jobs, not by the benchmark runner. Individual timing samples and unnecessary bulky diagnostics are omitted from the permanent records.
 
-Only the scheduled full CPU, FLUKA, and Geant4 runs replace their respective physics snapshots. The first successful run establishes a reference, and the next is compared to it before updating it. Published manual runs read the latest scheduled snapshot (quick CPU uses the full CPU reference), but do not modify it. The PR comparison reads the CPU snapshot too. The snapshots contain configured observables and workload information, not particle arrays. This is a rolling reference, not an immutable scientific validation target: an intentional physics change will also become the next scheduled reference.
+Only the scheduled full CPU, FLUKA, Geant4, and BDSIM runs replace their respective physics snapshots. The first successful run establishes a reference, and the next is compared to it before updating it. Published manual runs read the latest scheduled snapshot (quick CPU uses the full CPU reference), but do not modify it. The PR comparison reads the CPU snapshot too. The snapshots contain configured observables and workload information, not particle arrays. This is a rolling reference, not an immutable scientific validation target: an intentional physics change will also become the next scheduled reference.
 
-Manual reference, FLUKA, and Geant4 runs upload their detailed artefacts but do not publish to permanent history by default. Enable the `publish_history` checkbox when dispatching a run to publish its compact record, compare to the scheduled physics snapshot, and redeploy the dashboard. Scheduled runs always publish on success (external engines must have measurements).
+Manual reference, FLUKA, Geant4, and BDSIM runs upload their detailed artefacts but do not publish to permanent history by default. Enable the `publish_history` checkbox when dispatching a run to publish its compact record, compare to the scheduled physics snapshot, and redeploy the dashboard. Scheduled runs always publish on success (external engines must have measurements).
 
 The website is regenerated from **all** permanent records. Scheduled profiles share one column only for the same host, UTC day, branch, tested commit, Xcoll release, and recorded common dependency versions (latest successful run per profile and configuration). Different configurations get separate columns, even on the same day. Engine-specific versions (FLUKA, LineBuilder, FlukaIO, Geant4, BDSIM) are retained per component rather than used to split compatible profiles. Published manual runs remain separate. Contributing revisions, timestamps, and versions are retained. History writes and deployments have separate concurrency queues. `xcoll-performance-publish.yml` is shared by the external engines; `xcoll-performance-dashboard.yml` deploys the existing history without running benchmarks. Pages must use **GitHub Actions** as its publishing source.
 
@@ -183,7 +185,7 @@ Most of the tooling can be reused as is. The important parts to adapt are the fo
 1. Copy `benchmarks/perf/`, `conftest.py`, `pytest.ini`, `metrics.toml`, and `tests/pytest.ini`. Add a `[benchmarks]` extra with pytest and pytest-benchmark to the package's `pyproject.toml`.
 2. Replace the `bench_*.py` files with benchmarks relevant to the package. Define the workload and the physical observables in `metrics.toml`, and adapt the version collection in `conftest.py` if needed. Use the same metadata convention for any new dependencies.
 3. Adapt `prebuild_cpu.py` and the workflow setup to what needs to be compiled for the package. Some packages may not need all three tracking kernels, or may need other dependencies. `setup_external.py` and `particle_metrics.py` are only needed where relevant.
-4. Adapt the workflow repository guards, branch/profile names, runner group and labels, testbed and physical-host IDs, environment setup, and benchmark selection. Reuse the history, physics, and report modules. The Xcoll online grouping assumes the `full`, `fluka`, and `geant4` profiles; adapt `ONLINE_PROFILES` in `report.py` and the baseline profile policy in `rolling_physics.py` to the new package. Do not blindly enable the Xcoll external-engine schedules.
+4. Adapt the workflow repository guards, branch/profile names, runner group and labels, testbed and physical-host IDs, environment setup, and benchmark selection. Reuse the history, physics, and report modules. The Xcoll online grouping assumes the `full`, `fluka`, `geant4`, and `bdsim` profiles; adapt `ONLINE_PROFILES` in `report.py` and the baseline profile policy in `rolling_physics.py` to the new package. Do not blindly enable the Xcoll external-engine schedules.
 5. Enable Pages with GitHub Actions, give the trusted publisher write access to the history branch, and set up the runner and its access restrictions. The first successful publication creates `benchmark-results`. Test the manual workflow before enabling scheduled execution.
 
 Finally, keep the infrastructure tests. These check the storage, metadata, comparison, dashboard, and workflow logic without needing an external physics engine. Adapt the tests that refer to Xcoll-specific cases or workflow names. To run them (PyYAML is needed for the workflow tests; Node.js is optional for the JavaScript policy test):

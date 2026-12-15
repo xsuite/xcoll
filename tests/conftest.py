@@ -26,6 +26,9 @@ def pytest_runtest_setup(item):
     if item.get_closest_marker("geant4") is not None:
         check_skip("geant4")
 
+    if item.get_closest_marker("bdsim") is not None:
+        check_skip("bdsim")
+
 
 def pytest_collection_modifyitems(config, items):
     # Only change ordering and collection when running under xdist
@@ -45,11 +48,11 @@ def pytest_collection_modifyitems(config, items):
 
 @pytest.fixture(autouse=True)
 def reset_engines():
-    for wrapper in (xc.fluka, xc.geant4):
+    for wrapper in (xc.fluka, xc.geant4, xc.bdsim):
         if wrapper._engine is not None:
             wrapper._engine.reset(clean=True)
     yield
-    for wrapper in (xc.fluka, xc.geant4):
+    for wrapper in (xc.fluka, xc.geant4, xc.bdsim):
         if wrapper._engine is not None:
             wrapper._engine.reset(clean=True)
 

@@ -75,7 +75,7 @@ def markdown(rows, base_sha, candidate_sha, *, scheduled_available, profile='cpu
         return f'{value * 1000:.4g}' if value is not None else '—'
     def status(result):
         return result.status if result is not None else 'NOT_CHECKED'
-    label = {'cpu': 'CPU', 'fluka': 'FLUKA', 'geant4': 'Geant4'}[profile]
+    label = {'cpu': 'CPU', 'fluka': 'FLUKA', 'geant4': 'Geant4', 'bdsim': 'BDSIM'}[profile]
     runner = 'GitHub-hosted' if profile == 'cpu' else 'CERN'
     lines = [f'## Paired Xcoll {label} benchmarks', '',
              f'Main: `{base_sha}` · PR merge: `{candidate_sha}`', '',
@@ -156,7 +156,7 @@ def main(argv=None):
     p.add_argument('--base', required=True, type=Path)
     p.add_argument('--candidate', required=True, type=Path)
     p.add_argument('--scheduled', type=Path)
-    p.add_argument('--profile', choices=('cpu', 'fluka', 'geant4'), default='cpu')
+    p.add_argument('--profile', choices=('cpu', 'fluka', 'geant4', 'bdsim'), default='cpu')
     p.add_argument('--base-sha', required=True)
     p.add_argument('--candidate-sha', required=True)
     p.add_argument('--output', required=True, type=Path)

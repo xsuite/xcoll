@@ -22,13 +22,15 @@ def is_old_bdsim():
 
 engine_params = [
     pytest.param("fluka", marks=pytest.mark.fluka),
-    pytest.param("geant4", marks=pytest.mark.geant4)
+    pytest.param("geant4", marks=pytest.mark.geant4),
+    pytest.param("bdsim", marks=pytest.mark.bdsim)
 ]
 
 all_engine_params = [
     pytest.param("everest", marks=pytest.mark.everest),
     pytest.param("fluka", marks=pytest.mark.fluka),
-    pytest.param("geant4", marks=pytest.mark.geant4)
+    pytest.param("geant4", marks=pytest.mark.geant4),
+    pytest.param("bdsim", marks=pytest.mark.bdsim)
 ]
 
 def check_skip(engine):
@@ -40,6 +42,9 @@ def check_skip(engine):
             pytest.skip("BDSIM+Geant4 installation not found")
         if rpyc is None:
             pytest.skip("rpyc not installed")
+    elif engine == "bdsim":
+        if not xc.bdsim.interface.ready or not xc.bdsim.interface.compiled:
+            pytest.skip("BDSIM installation (with Python bindings) not found")
 
 @cache
 def check_skip_old_bdsim(engine, check_old_bdsim=True):

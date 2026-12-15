@@ -20,7 +20,7 @@ from .pr_store import validate as validate_benchmarks
 
 REPO = 'xsuite/xcoll'
 SHA = re.compile(r'[0-9a-f]{40}')
-ENGINES = ('fluka', 'geant4')
+ENGINES = ('fluka', 'geant4', 'bdsim')
 # `workflow_run.name` is the dynamic `run-name` for external benchmarks,
 # e.g. "geant4 benchmark for PR #241". Identify by workflow file instead.
 WORKFLOWS = {'.github/workflows/xcoll-physics-pr.yml': 'physics',

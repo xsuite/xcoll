@@ -58,6 +58,11 @@ def test_lossmap(engine, beam, plane, npart, interpolation, ignore_crystals, ide
             xc.geant4.engine.stop(clean=True)
         if not ignore_crystals:
             pytest.skip("Geant4 crystals not implemented yet")
+    elif engine == "bdsim":
+        num_turns = 2
+        capacity = 5*npart
+        if xc.bdsim.engine.is_running():
+            xc.bdsim.engine.stop(clean=True)
     else:
         npart *= 5
         num_turns = 5
@@ -82,6 +87,11 @@ def test_lossmap(engine, beam, plane, npart, interpolation, ignore_crystals, ide
         assert np.all([isinstance(line[nn], xc.Geant4Crystal) for nn in colldb.collimator_families['cry7']])
         assert np.all([isinstance(line[nn], xc.Geant4Collimator) for nn in colldb.collimator_names
                     if nn not in colldb.collimator_families['cry7']])
+    elif engine == "bdsim":
+        colldb.install_bdsim_collimators(line=line)
+        assert np.all([isinstance(line[nn], xc.BdsimCrystal) for nn in colldb.collimator_families['cry7']])
+        assert np.all([isinstance(line[nn], xc.BdsimCollimator) for nn in colldb.collimator_names
+                    if nn not in colldb.collimator_families['cry7']])
 
     df_with_coll = line.check_aperture()
     assert not np.any(df_with_coll.has_aperture_problem)
@@ -96,6 +106,8 @@ def test_lossmap(engine, beam, plane, npart, interpolation, ignore_crystals, ide
         xc.fluka.engine.start(line=line, verbose=True)
     elif engine == "geant4":
         xc.geant4.engine.start(line=line, verbose=True)
+    elif engine == "bdsim":
+        xc.bdsim.engine.start(line=line, verbose=True)
 
     tcp  = f"tcp.{'c' if plane=='H' else 'd'}6{'l' if beam==1 else 'r'}7.b{beam}"
     part = line.xcoll.collimators.generate_pencil(tcp, npart, _capacity=capacity)
@@ -115,6 +127,8 @@ def test_lossmap(engine, beam, plane, npart, interpolation, ignore_crystals, ide
         xc.fluka.engine.stop(clean=True)
     elif engine == "geant4":
         xc.geant4.engine.stop(clean=True)
+    elif engine == "bdsim":
+        xc.bdsim.engine.stop(clean=True)
 
     if engine == "everest":
         coll_cls = ['EverestCollimator']
@@ -125,6 +139,9 @@ def test_lossmap(engine, beam, plane, npart, interpolation, ignore_crystals, ide
     elif engine == "geant4":
         coll_cls = ['Geant4Collimator', 'Geant4CollimatorTip']
         cry_cls  = ['Geant4Crystal']
+    elif engine == "bdsim":
+        coll_cls = ['BdsimCollimator']
+        cry_cls  = ['BdsimCrystal']
     this_id = f"B{beam}{plane}-{npart}-{engine}-{interpolation}-{ignore_crystals}-{test_context}"
     ThisLM = _assert_lossmap(beam, npart, line, part, tcp, interpolation, ignore_crystals,
                              identify_primary_losses, coll_cls, cry_cls, this_id)

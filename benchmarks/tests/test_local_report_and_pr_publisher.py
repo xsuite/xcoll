@@ -68,7 +68,7 @@ def test_local_report_incompatible_workloads_are_not_changes(tmp_path):
     assert runs[-1]['entries'][0]['physics']['status'] == 'INCOMPATIBLE'
 
 
-@pytest.mark.parametrize('engine', ['fluka', 'geant4'])
+@pytest.mark.parametrize('engine', ['fluka', 'geant4', 'bdsim'])
 def test_publisher_accepts_dynamic_external_run_names(tmp_path, monkeypatch, engine):
     run = {'name': f'{engine} benchmark for PR #241',
            'path': '.github/workflows/xcoll-performance-external-pr.yml',

@@ -28,6 +28,8 @@ def test_hierarchy(engine):
         xc_engine = xc.fluka.engine
     elif engine == "geant4":
         xc_engine = xc.geant4.engine
+    elif engine == "bdsim":
+        xc_engine = xc.bdsim.engine
     if xc_engine.is_running():
         xc_engine.stop(clean=True)
 
@@ -48,6 +50,8 @@ def test_hierarchy(engine):
         coll = xc.FlukaCollimator(length=length/num_slices, jaw=jaw, material=material)
     elif engine == "geant4":
         coll = xc.Geant4Collimator(length=length/num_slices, jaw=jaw, material=material)
+    elif engine == "bdsim":
+        coll = xc.BdsimCollimator(length=length/num_slices, jaw=jaw, material=material)
 
     xc_engine.particle_ref = particle_ref
     xc_engine.start(elements=coll, seed=seed)

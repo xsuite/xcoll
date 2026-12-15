@@ -234,7 +234,7 @@ def test_fluka_geant4_gpu_skip_when_unavailable():
 
 def test_history_accepts_external_profiles():
     src = (BENCH / "perf/history.py").read_text()
-    assert '"fluka", "geant4", "gpu"' in src
+    assert '"fluka", "geant4", "bdsim", "gpu"' in src
     ast.parse(src)
 
 

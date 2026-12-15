@@ -145,7 +145,7 @@ jobs:
           if [ "$PROFILE" = quick ]; then
             python -m pytest -m quick
           else
-            python -m pytest -m "not fluka and not geant4 and not gpu"
+            python -m pytest -m "not fluka and not geant4 and not bdsim and not gpu"
           fi
 
       - name: Archive detailed results
@@ -230,7 +230,7 @@ jobs:
           if [ "$PROFILE" = quick ]; then
             python -m pytest -m quick
           else
-            python -m pytest -m "not fluka and not geant4 and not gpu"
+            python -m pytest -m "not fluka and not geant4 and not bdsim and not gpu"
           fi
 
       - name: Archive detailed results

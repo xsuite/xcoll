@@ -41,6 +41,10 @@ def test_ions(engine):
         xc_engine = xc.geant4.engine
         coll = xc.Geant4Collimator(length=length, jaw=jaw, material=material)
 
+    elif engine == "bdsim":
+        xc_engine = xc.bdsim.engine
+        coll = xc.BdsimCollimator(length=length, jaw=jaw, material=material)
+
     if xc_engine.is_running():
         xc_engine.stop(clean=True)
 

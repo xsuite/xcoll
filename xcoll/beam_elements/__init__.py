@@ -9,6 +9,7 @@ from .transparent import TransparentCollimator, TransparentCrystal
 from .everest import EverestBlock, EverestCollimator, EverestCrystal
 from .fluka import FlukaCollimator, FlukaCrystal
 from .geant4 import Geant4Collimator, Geant4CollimatorTip, Geant4Crystal
+from .bdsim import BdsimElement, BdsimCollimator, BdsimCrystal
 from .blowup import BlowUp
 from .monitor import EmittanceMonitor
 from .beamgas import BeamGasMarker

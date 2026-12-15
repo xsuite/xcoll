@@ -12,6 +12,14 @@ from  xcoll import constants as xcc
 
 from _common_api import check_skip_old_bdsim, engine_params
 
+# The BDSIM link does not return neutral particles yet
+engine_params_neutral = [
+    pytest.param(*pp.values, marks=[*pp.marks, pytest.mark.xfail(run=False,
+                 reason="The BDSIM link does not return neutral particles yet")])
+    if pp.values[0] == 'bdsim' else pp
+    for pp in engine_params
+]
+
 
 # # Treat warnings as errors to debug
 # np.set_printoptions(threshold=np.inf)
@@ -19,7 +27,7 @@ from _common_api import check_skip_old_bdsim, engine_params
 # warnings.filterwarnings("error")
 
 
-@pytest.mark.parametrize("engine", engine_params)
+@pytest.mark.parametrize("engine", engine_params_neutral)
 @retry()
 def test_return_photons(engine):
     check_skip_old_bdsim(engine)
@@ -66,7 +74,7 @@ def test_return_protons(engine):
         assert pdg.size > 0  # Some protons should be created to make this test meaningful
 
 
-@pytest.mark.parametrize("engine", engine_params)
+@pytest.mark.parametrize("engine", engine_params_neutral)
 @retry()
 def test_return_neutrons(engine):
     check_skip_old_bdsim(engine)
@@ -170,6 +178,8 @@ def test_electrons(engine, proton_ref, hit):
             ref_mass = xc.fluka.particle_masses[pdg_id] or xpm.ELECTRON_MASS_EV
         elif engine == 'geant4':
             ref_mass = xc.geant4.particle_masses[pdg_id] or xpm.ELECTRON_MASS_EV
+        elif engine == 'bdsim':
+            ref_mass = xc.bdsim.particle_masses[pdg_id] or xpm.ELECTRON_MASS_EV
         _run(engine, 500, 100_000, xt.Particles('proton', p0c=p0c), hit, tol=3e-11,
              ref_mass=ref_mass, charge_ratio=-1, pdg_id=pdg_id)
     else:
@@ -190,6 +200,8 @@ def test_positrons(engine, proton_ref, hit):
             ref_mass = xc.fluka.particle_masses[pdg_id] or xpm.ELECTRON_MASS_EV
         elif engine == 'geant4':
             ref_mass = xc.geant4.particle_masses[pdg_id] or xpm.ELECTRON_MASS_EV
+        elif engine == 'bdsim':
+            ref_mass = xc.bdsim.particle_masses[pdg_id] or xpm.ELECTRON_MASS_EV
         _run(engine, 500, 100_000, xt.Particles('proton', p0c=p0c), hit, tol=3e-11,
              ref_mass=ref_mass, charge_ratio=1, pdg_id=pdg_id)
     else:
@@ -210,6 +222,8 @@ def test_muons(engine, proton_ref, hit):
             ref_mass = xc.fluka.particle_masses[pdg_id] or xpm.MUON_MASS_EV
         elif engine == 'geant4':
             ref_mass = xc.geant4.particle_masses[pdg_id] or xpm.MUON_MASS_EV
+        elif engine == 'bdsim':
+            ref_mass = xc.bdsim.particle_masses[pdg_id] or xpm.MUON_MASS_EV
         _run(engine, 500, 50_000, xt.Particles('proton', p0c=p0c), hit, tol=3e-11,
              ref_mass=ref_mass, charge_ratio=-1, pdg_id=pdg_id)
     else:
@@ -230,6 +244,8 @@ def test_antimuons(engine, proton_ref, hit):
             ref_mass = xc.fluka.particle_masses[pdg_id] or xpm.MUON_MASS_EV
         elif engine == 'geant4':
             ref_mass = xc.geant4.particle_masses[pdg_id] or xpm.MUON_MASS_EV
+        elif engine == 'bdsim':
+            ref_mass = xc.bdsim.particle_masses[pdg_id] or xpm.MUON_MASS_EV
         _run(engine, 500, 50_000, xt.Particles('proton', p0c=p0c), hit, tol=3e-11,
              ref_mass=ref_mass, charge_ratio=1, pdg_id=pdg_id)
     else:
@@ -250,6 +266,8 @@ def test_positive_pions(engine, proton_ref, hit):
             ref_mass = xc.fluka.particle_masses[pdg_id] or xpm.PION_MASS_EV
         elif engine == 'geant4':
             ref_mass = xc.geant4.particle_masses[pdg_id] or xpm.PION_MASS_EV
+        elif engine == 'bdsim':
+            ref_mass = xc.bdsim.particle_masses[pdg_id] or xpm.PION_MASS_EV
         _run(engine, 500, 50_000, xt.Particles('proton', p0c=p0c), hit, tol=3e-11,
              ref_mass=ref_mass, charge_ratio=1, pdg_id=pdg_id)
     else:
@@ -270,6 +288,8 @@ def test_negative_pions(engine, proton_ref, hit):
             ref_mass = xc.fluka.particle_masses[pdg_id] or xpm.PION_MASS_EV
         elif engine == 'geant4':
             ref_mass = xc.geant4.particle_masses[pdg_id] or xpm.PION_MASS_EV
+        elif engine == 'bdsim':
+            ref_mass = xc.bdsim.particle_masses[pdg_id] or xpm.PION_MASS_EV
         _run(engine, 500, 50_000, xt.Particles('proton', p0c=p0c), hit, tol=3e-11,
              ref_mass=ref_mass, charge_ratio=-1, pdg_id=pdg_id)
     else:
@@ -282,6 +302,8 @@ def _run(engine, num_part, capacity, particle_ref, hit, tol=1e-12, do_assert=Tru
         xc_engine = xc.fluka.engine
     elif engine == "geant4":
         xc_engine = xc.geant4.engine
+    elif engine == "bdsim":
+        xc_engine = xc.bdsim.engine
 
     if xc_engine.is_running():
         xc_engine.stop(clean=True)
@@ -290,6 +312,8 @@ def _run(engine, num_part, capacity, particle_ref, hit, tol=1e-12, do_assert=Tru
         coll = xc.FlukaCollimator(length=0.4, material='MoGr')
     elif engine == "geant4":
         coll = xc.Geant4Collimator(length=0.4, material='MoGr')
+    elif engine == "bdsim":
+        coll = xc.BdsimCollimator(length=0.4, material='MoGr')
     coll.jaw = 0.002
 
     xc_engine.particle_ref = particle_ref

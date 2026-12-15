@@ -726,6 +726,48 @@ class CollimatorDatabase:
         line.xcoll.collimators.install(names, elements, at=at, apertures=apertures,
                                        need_apertures=need_apertures, s_tol=s_tol)
 
+    def install_bdsim_collimators(self, line, *, names=None, families=None, apertures=None,
+                                  need_apertures=True, s_tol=1e-6, verbose=False):
+        import xcoll as xc
+        from .beam_elements import BdsimCollimator, BdsimCrystal
+        if xc.bdsim.engine.is_running():
+            print("Warning: BdsimEngine is already running. Stopping it to install collimators.")
+            xc.bdsim.engine.stop()
+        names = self._get_names_from_line(line, names, families)
+        for name in names:
+            mat = self[name].get('material')
+            if mat and mat.lower() == 'c':
+                mat = 'CFC'
+                warnings.warn(f"Material 'C' now refers to plain 'Carbon'. In K2 this pointed to 'CFC'. "
+                            + f"Changed into 'CFC' for backward compatibility.", FutureWarning)
+            if ('bending_radius' in self[name] and self[name]['bending_radius']) \
+            or ('bending_angle' in self[name] and self[name]['bending_angle']):
+                if self[name].get('miscut'):
+                    warnings.warn(f"Crystal {name} has a miscut, which is not (yet) "
+                                + f"supported by BdsimCrystal: ignored.")
+                lattice = self[name].get('crystal') or 'strip'
+                self._create_collimator(BdsimCrystal, line, name, material=mat,
+                                        lattice=lattice, verbose=verbose)
+            else:
+                tip_material = self[name].get('tip_material')
+                tip_thickness = self[name].get('tip_thickness')
+                if tip_material is not None and tip_thickness:
+                    warnings.warn(f"Collimator {name} has a tip, which is not (yet) "
+                                + f"supported by BdsimCollimator: installed without tip.")
+                self._create_collimator(BdsimCollimator, line, name, material=mat,
+                                        verbose=verbose)
+        at = []
+        elements = []
+        for name in names:
+            s_center = getattr(self, 's_center')[name]
+            if s_center is None:
+                at.append(None)
+            else:
+                at.append(s_center - 0.5*getattr(self, 'length')[name])
+            elements.append(self._elements[name])
+        line.xcoll.collimators.install(names, elements, at=at, apertures=apertures,
+                                 need_apertures=need_apertures, s_tol=s_tol)
+
 
     # ==================================
     # ====== Accessing attributes ======

@@ -344,6 +344,8 @@ class BaseEngine(xo.HybridClass):
 
 
     def stop(self, clean=False, **kwargs):
+        if getattr(self, '_interface', None) is None:
+            return  # engine not fully set up yet: nothing to stop
         try:
             kwargs = self._stop_engine(**kwargs)
             if clean:
@@ -441,10 +443,17 @@ class BaseEngine(xo.HybridClass):
         for attr in _necessary_attributes:
             if not hasattr(coll, attr) or not getattr(coll, attr):
                 missing_attributes = True
+
+        # Elements can define when they need tracking (e.g. generic BDSIM elements have
+        # no jaw); otherwise a fully open element is skipped.
+        if hasattr(coll, '_should_track'):
+            nothing_to_track = not coll._should_track()
+        else:
+            nothing_to_track = coll.jaw is None
         if (
             not coll.active
             or not coll._tracking
-            or coll.jaw is None
+            or nothing_to_track
             or missing_attributes
         ):
             return False
@@ -782,7 +791,13 @@ class BaseEngine(xo.HybridClass):
         this_names = []
         this_elements = []
         for ee, name in zip(elements, names):
-            if ee.jaw is None:
+            # As in assert_ready_to_track_or_skip: elements can define when they need
+            # tracking (e.g. generic BDSIM elements have no jaw)
+            if hasattr(ee, '_should_track'):
+                nothing_to_track = not ee._should_track()
+            else:
+                nothing_to_track = ee.jaw is None
+            if nothing_to_track:
                 self._print(f"Warning: Jaw not set for {name}. Ignoring.")
                 self._deactivate_element(ee)
             elif not ee.active:

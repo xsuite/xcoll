@@ -58,7 +58,7 @@ def main(argv=None):
     p.add_argument("--attempt", required=True)
     p.add_argument("--sha", required=True)
     p.add_argument("--branch", required=True)
-    p.add_argument("--profile", choices=["quick", "full", "fluka", "geant4", "gpu"], required=True)
+    p.add_argument("--profile", choices=["quick", "full", "fluka", "geant4", "bdsim", "gpu"], required=True)
     p.add_argument("--dependencies", type=Path)
     p.add_argument("--trigger", default="")
     p.add_argument("--physical-host", default="")

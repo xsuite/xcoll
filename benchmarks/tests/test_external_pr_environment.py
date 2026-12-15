@@ -24,8 +24,10 @@ def fake_runner(tmp_path):
     stub = r'''#!/usr/bin/env bash
 set -euo pipefail
 name=${0##*/}
-{ printf '%s\t%s' "$name" "${CONDA_PREFIX:-}"; printf '\t%s' "$@"; printf '\n'; } >> "$CALLS"
+{ printf '%s\t%s' "$name" "${VIRTUAL_ENV:-${CONDA_PREFIX:-}}"; printf '\t%s' "$@"; printf '\n'; } >> "$CALLS"
 case "$name" in
+    micromamba|bdsim)
+        ;;
     conda)
         test "$1" = list
         test "$2" = --prefix
@@ -50,7 +52,10 @@ case "$name" in
         mkdir -p "$4"
         ;;
     python)
-        if [[ "$1" = */benchmarks/perf/pip_lock.py ]]; then
+        if [ "$1" = -m ] && [ "$2" = venv ]; then
+            mkdir -p "$4/bin"
+            printf 'export VIRTUAL_ENV=%s\n' "$4" > "$4/bin/activate"
+        elif [[ "$1" = */benchmarks/perf/pip_lock.py ]]; then
             shift
             while (( $# )); do
                 case "$1" in
@@ -77,13 +82,22 @@ case "$name" in
         ;;
 esac
 '''
-    for name in ('conda', 'mamba', 'python', 'gfortran'):
+    for name in ('conda', 'mamba', 'python', 'gfortran', 'micromamba', 'bdsim'):
         path = bin_dir / name
         path.write_text(stub + '\n')
         path.chmod(0o755)
     workspace = tmp_path / 'workspace'
     for checkout in ('baseline', 'candidate', 'control'):
         (workspace / checkout / 'benchmarks').mkdir(parents=True)
+    # Fake BDSIM build: only records the call and writes the build folder
+    cache = tmp_path / 'bdsim-cache' / 'key'
+    build = workspace / 'control' / '.github' / 'scripts' / 'build-bdsim.sh'
+    build.parent.mkdir(parents=True)
+    build.write_text('set -euo pipefail\n'
+                     'printf "build-bdsim\\t\\t%s\\n" "$BDSIM_CACHE_ROOT" >> "$CALLS"\n'
+                     f'mkdir -p {cache}\n'
+                     f'printf "export BDSIM_COMMIT={"f"*40}\\n" > {cache}/activate.sh\n'
+                     f'echo "BDSIM_CACHE={cache}" >> "$GITHUB_ENV"\n')
     temp = tmp_path / 'runner-temp'
     temp.mkdir()
     calls = tmp_path / 'calls.jsonl'
@@ -94,13 +108,14 @@ esac
                ENGINE='geant4', BASE_SHA='a'*40, HEAD_SHA='b'*40,
                CANDIDATE_SHA='c'*40, PR_NUMBER='241', CALLS=str(calls), SPEC=LOCK,
                XCOLL_FLUKA_ROOT='/fake/root', XCOLL_FLUKA_SERVER='/fake/server',
-               XCOLL_FLUKAIO_LIB='/fake/lib', XCOLL_LINEBUILDER_ROOT='/fake/linebuilder')
+               XCOLL_FLUKAIO_LIB='/fake/lib', XCOLL_LINEBUILDER_ROOT='/fake/linebuilder',
+               BDSIM_CACHE_ROOT=str(tmp_path / 'bdsim-cache'))
 
     def run(**overrides):
         result = subprocess.run(['bash', str(SCRIPT)], env=dict(env, **overrides),
                                 capture_output=True, text=True, cwd=workspace)
         trace = []
-        for line in calls.read_text().splitlines():
+        for line in (calls.read_text().splitlines() if calls.exists() else []):
             name, prefix, *args = line.split('\t')
             trace.append((name, args, prefix))
         return result, trace
@@ -146,3 +161,36 @@ def test_candidate_create_failure_prevents_baseline_run(fake_runner):
     result, trace = fake_runner(FAIL_CREATE='1')
     assert result.returncode != 0
     assert [x[0] for x in trace] == ['mamba', 'conda', 'conda', 'mamba']
+
+
+def test_bdsim_shares_one_build_and_uses_virtual_environments(fake_runner):
+    result, trace = fake_runner(ENGINE='bdsim')
+    assert result.returncode == 0, result.stderr
+    names = [x[0] for x in trace]
+    # BDSIM is built (or reused) once, before anything else; no Conda environments
+    assert names[0] == 'build-bdsim'
+    assert trace[0][1][0].endswith('/bdsim-cache')
+    assert names.count('build-bdsim') == 1
+    assert 'mamba' not in names and 'conda' not in names
+    venvs = [x[1][3] for x in trace if x[0] == 'python' and x[1][:2] == ['-m', 'venv']]
+    assert len(venvs) == 2
+    assert venvs[0].endswith('/base-env') and venvs[1].endswith('/candidate-env')
+    assert all(x[1][2] == '--system-site-packages' for x in trace
+               if x[0] == 'python' and x[1][:2] == ['-m', 'venv'])
+    # The package inventory is recorded before the pip lock, which is before tracking
+    inventory = next(i for i, x in enumerate(trace) if x[0] == 'micromamba' and '--json' in x[1])
+    lock_command = next(i for i, x in enumerate(trace) if x[0] == 'python'
+                        and x[1] and x[1][0].endswith('/benchmarks/perf/pip_lock.py'))
+    tracking = [x for x in trace if x[0] == 'python' and x[1][:2] == ['-m', 'pytest']]
+    assert inventory < lock_command
+    assert len(tracking) == 2
+    assert tracking[0][2].endswith('/base-env')
+    assert tracking[1][2].endswith('/candidate-env')
+    assert all(x[1][3] == 'bdsim' for x in tracking)
+
+
+def test_bdsim_needs_cache_root(fake_runner):
+    result, trace = fake_runner(ENGINE='bdsim', BDSIM_CACHE_ROOT='')
+    assert result.returncode != 0
+    assert 'Missing BDSIM cache root' in result.stderr
+    assert trace == []

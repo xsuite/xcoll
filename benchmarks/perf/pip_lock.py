@@ -100,12 +100,17 @@ def main(argv=None):
     p.add_argument('--conda-inventory', required=True, type=Path)
     p.add_argument('--output', required=True, type=Path)
     p.add_argument('--constraints', required=True, type=Path)
+    p.add_argument('--local', action='store_true',
+                   help='In a virtual environment with access to the system site-packages, '
+                        'only lock what is installed in the virtual environment itself '
+                        '(the system site-packages are shared, not recreated)')
     args = p.parse_args(argv)
     inventory = json.loads(args.conda_inventory.read_text())
     if not isinstance(inventory, list):
         raise ValueError('Expected a JSON list of Conda packages')
     frozen = subprocess.check_output(
-        [sys.executable, '-m', 'pip', 'freeze', '--exclude', 'xcoll'], text=True)
+        [sys.executable, '-m', 'pip', 'freeze', '--exclude', 'xcoll',
+         *(['--local'] if args.local else [])], text=True)
     lock = portable_lock(inventory, frozen)
     # Version-only constraints prevent pip from upgrading an exact Conda
     # package build while installing candidate's additional requirements.

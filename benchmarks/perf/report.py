@@ -7,7 +7,7 @@ The input may be a JSON file, a directory, or a list of paths. Paths are
 resolved from the invoking directory; project defaults live in perf.paths.
 
 Normal/local reports retain one column per JSON file. ``--online`` merges
-scheduled full/FLUKA/Geant4 runs from the same physical CERN VM and UTC day
+scheduled full/FLUKA/Geant4/BDSIM runs from the same physical CERN VM and UTC day
 only when their tested revision, release, and common dependency versions match.
 Each component retains its own revision, timestamp, and dependency versions.
 """
@@ -30,7 +30,7 @@ from .paths import results_dir
 from . import results as result_selection
 
 
-ONLINE_PROFILES = frozenset({'full', 'fluka', 'geant4'})
+ONLINE_PROFILES = frozenset({'full', 'fluka', 'geant4', 'bdsim'})
 
 
 def _files(paths):

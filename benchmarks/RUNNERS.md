@@ -2,7 +2,7 @@
 
 This runbook describes the workflows in `xsuite/xcoll` on `main` (reviewed at `cbf03dc7`). It covers the CERN reference machine, GitHub-hosted PR and publication jobs, external engines, history, Pages, and local development. Repository and organisation settings are not stored in Git: verify the settings below when rebuilding the service. The VM flavour, hostname, project, and FLUKA installation paths are site-specific; the examples below are recommendations, not a record of the current VM's exact settings.
 
-For independent manual physics validation, PR dashboard results, and administrator-approved FLUKA/Geant4 PR runs on the same CERN VM, see [PR_WORKFLOWS.md](PR_WORKFLOWS.md). Complete its opt-in and runner-group setup before enabling external PR execution.
+For independent manual physics validation, PR dashboard results, and administrator-approved FLUKA/Geant4/BDSIM PR runs on the same CERN VM, see [PR_WORKFLOWS.md](PR_WORKFLOWS.md). Complete its opt-in and runner-group setup before enabling external PR execution.
 
 ## 1. Workflow architecture
 
@@ -11,8 +11,9 @@ For independent manual physics validation, PR dashboard results, and administrat
 | `xcoll-performance.yml` | Daily 03:17 UTC; manual quick/full | CERN for main; `ubuntu-24.04` for other target refs |
 | `xcoll-performance-fluka.yml` | Daily 05:37 UTC; manual | CERN |
 | `xcoll-performance-geant4.yml` | Daily 08:57 UTC; manual | CERN |
+| `xcoll-performance-bdsim.yml` | Daily 10:27 UTC; manual | CERN |
 | `xcoll-performance-pr.yml` | Non-draft PR to main, excluding `release/` | `ubuntu-24.04`, paired base and merge revision |
-| `xcoll-performance-publish.yml` | Reusable workflow called by FLUKA/Geant4 | `ubuntu-24.04` |
+| `xcoll-performance-publish.yml` | Reusable workflow called by FLUKA/Geant4/BDSIM | `ubuntu-24.04` |
 | `xcoll-performance-pr-publish.yml` | Successful PR benchmark `workflow_run` | `ubuntu-24.04` |
 | `xcoll-performance-dashboard.yml` | Manual redeployment | `ubuntu-24.04` |
 
@@ -59,6 +60,7 @@ As an `xsuite` organisation owner, go to organisation **Settings → Actions →
 xsuite/xcoll/.github/workflows/xcoll-performance.yml@refs/heads/main
 xsuite/xcoll/.github/workflows/xcoll-performance-fluka.yml@refs/heads/main
 xsuite/xcoll/.github/workflows/xcoll-performance-geant4.yml@refs/heads/main
+xsuite/xcoll/.github/workflows/xcoll-performance-bdsim.yml@refs/heads/main
 ```
 
 See [GitHub runner group access](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access). Verify that the organisation plan offers workflow restrictions. Repository-only restrictions and labels are not a security boundary for a public repository. If the selected-workflow restriction is unavailable, do not treat the current setup as safely isolated; use a private orchestration repository and change the workflow design before exposing a persistent CERN runner. Keep reviewed main protected, particularly `.github/workflows/` and benchmark tooling.
@@ -117,7 +119,7 @@ FLUKA needs an authorised, working local installation accessible to the runner a
 | `BENCHMARK_LINEBUILDER_VERSION` | Optional accurate version override |
 | `BENCHMARK_FLUKAIO_VERSION` | Optional accurate version override |
 
-As `xcollrunner`, verify each path is readable, executables are executable, shared libraries resolve, and `gfortran --version` works. `benchmarks/perf/setup_external.py` configures and compiles the Python interface inside the disposable job environment and imports FEDB if provided. Avoid fabricated version overrides; record actual installed versions. Geant4 needs no external machine installation or variables: the job installs `bdsim-g4`, its pinned HDF5/expat dependencies, and the C++ toolchain in its own Conda environment, then compiles the interface. See the current workflow for exact package pins.
+As `xcollrunner`, verify each path is readable, executables are executable, shared libraries resolve, and `gfortran --version` works. `benchmarks/perf/setup_external.py` configures and compiles the Python interface inside the disposable job environment and imports FEDB if provided. Avoid fabricated version overrides; record actual installed versions. Geant4 needs no external machine installation or variables: the job installs `bdsim-g4`, its pinned HDF5/expat dependencies, and the C++ toolchain in its own Conda environment, then compiles the interface. See the current workflow for exact package pins. The BDSIM engine (`xcoll-performance-bdsim.yml`, and `bdsim` in `xcoll-performance-external-pr.yml`) also needs no machine installation (not even Miniforge): `.github/scripts/build-bdsim.sh` downloads micromamba, installs the BDSIM dependencies, and builds BDSIM from source until the xcoll link changes are released. The build, micromamba, and the Conda environment are cached in `/home/xcollrunner/xcoll-bdsim-cache` (one build, per BDSIM commit and package list; a few GB); the first run after a change of commit takes the extra build time.
 
 ## 7. History branch and rulesets
 
@@ -150,7 +152,7 @@ python -m pytest -m quick
 python -m perf.results list
 python -m perf.report
 # Full CPU:
-python -m pytest -m 'not fluka and not geant4 and not gpu'
+python -m pytest -m 'not fluka and not geant4 and not bdsim and not gpu'
 ```
 
 No registration token is required for local measurements. Use a separate worktree or keep the checkout unchanged during runs; run serially, not with xdist. For reproducible comparisons use pinned dependencies and the same machine. On the VM monitor `free -h`, `df -h`, runner logs, and `journalctl -k` for OOM kills. The CPU job has a 120-minute timeout, external engines 180 minutes, and the hosted PR job 150 minutes. Avoid running competing tasks or changing the flavour mid-series; increment the testbed/physical-host identifiers if a new machine or configuration should start a distinct series. Keep system updates and runner maintenance scheduled outside benchmarks; restart the service after maintenance and confirm connectivity. If replacing the VM, remove its old runner registration, provision a new one, and explicitly decide whether it is a new measurement series.
