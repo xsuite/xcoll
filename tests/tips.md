@@ -5,17 +5,18 @@ export LD_PRELOAD=/home/fvanderv/miniforge3/envs/xcoll/lib/libasan.so.8
 xsuite-prebuild r
 gdb pytest test_adt.py::test_blow_up\[B1H-ContextCPU\]
 
-# Only run absorber/Everest/FLUKA/Geant4 tests
+# Only run absorber/Everest/FLUKA/Geant4/BDSIM tests
 pytest -n 12 -m black
 pytest -n 12 -m everest
 pytest -n 12 -m fluka
 pytest -n 12 -m geant4
+./run_bdsim.sh    # BDSIM: one test runs BDSIM in-process, so it is run first on its own
 
 # Combining marks
 pytest -n 12 -m "fluka or geant4"
 
-# Run everything except FLUKA/Geant4
-pytest -n 12 -m "not fluka and not geant4"
+# Run everything except FLUKA/Geant4/BDSIM
+pytest -n 12 -m "not fluka and not geant4 and not bdsim"
 
 # Skip very long tests
 pytest -n 12 -m "not longtest"

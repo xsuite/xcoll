@@ -24,7 +24,10 @@ Collimation in xtrack simulations
     * pandas
     * xsuite (in particular xobjects, xdeps, xtrack, xpart)
 
-* Geant4 and BDSIM: conda install bdsim-g4 -c conda-forge
+* Geant4 engine (`xc.geant4`): Geant4 and BDSIM, with `conda install bdsim-g4 -c conda-forge`
+* BDSIM engine (`xc.bdsim`): BDSIM with the xcoll link changes (not yet in a BDSIM release),
+  built with `.github/scripts/build-bdsim.sh`, and `rpyc`. See the
+  [BDSIM engine guide](xcoll/scattering_routines/bdsim/README.md).
 
 ### Installing
 `xcoll` is packaged using `poetry`, and can be easily installed with `pip`:
