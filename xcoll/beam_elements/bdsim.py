@@ -3,6 +3,7 @@
 #                                           #
 # ######################################### #
 
+import warnings
 from contextlib import contextmanager
 from numbers import Number
 
@@ -499,9 +500,11 @@ class BdsimCrystal(_BdsimMixin, BaseCrystal):
         # crystal. In this frame every crystal sits at positive x, at
         # [d, d + width] with d = |jaw_U|, and bends towards +x.
         #
-        # TODO: the tilt pivot: xcoll tilts around the upstream corner, BDSIM
-        #     around the box center; the x-shift of the corner is compensated
-        #     below, the z-shift of O(length*tilt) is not.
+        # TODO: the tilt pivot: xcoll tilts around the upstream inner corner, BDSIM
+        #     around the box center. The x-shift of that corner is compensated
+        #     below, but its z-shift (width/2*sin(tilt) + box_length/2*(1 - cos(tilt)),
+        #     so about width*tilt/2) is not: a tilted crystal starts slightly up- or
+        #     downstream of where it is in xcoll. A warning is given below.
         # --------------------------------------------------------------------
         sign   = 1 if self.side == 'left' else -1
         length = float(self.length)
@@ -528,6 +531,14 @@ class BdsimCrystal(_BdsimMixin, BaseCrystal):
         dx, dz = -width/2, -box_length/2
         dx_rot = dx*np.cos(tilt) + dz*np.sin(tilt)
         x_center += dx - dx_rot
+        if tilt != 0:
+            # The z-shift of the upstream inner corner, see the TODO above
+            dz_corner = -dx*np.sin(tilt) + dz*np.cos(tilt) - dz
+            warnings.warn(f"BdsimCrystal {self.name}: the tilt is applied around the center "
+                          f"of the crystal in BDSIM, not around its upstream corner as in "
+                          f"xcoll. The upstream corner is shifted longitudinally by "
+                          f"{dz_corner*1e9:.3g} nm (not compensated yet).",
+                          UserWarning, stacklevel=2)
 
         # Rotation of the bending frame w.r.t. the lab frame
         rotation = np.deg2rad(float(self.angle)) + (0 if sign == 1 else np.pi)

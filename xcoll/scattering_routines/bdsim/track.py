@@ -25,9 +25,15 @@ def track_pre(coll, particles):
     coll, particles, _necessary_attributes=['geant4_id']):
         return False  # Stop tracking
 
-    # Correct for 250nm BDSIM margin
-    # TODO: need to understand this margin better. What is BDSIM doing?
-    # Does this work with tilts?
+    # Correct for the 250 nm BDSIM margin: BDSIM adds a safety margin of
+    # 2.5*BDSSamplerCustom::ChordLength() = 250 nm to the element (collMargin in
+    # TrackXSuite). Particles are drifted by -length_front here and by -length_back in
+    # track_post (length_front = -length_back = 250 nm), treating the margin as a drift.
+    # TODO: understand the margin better (why 2.5 chord lengths, and where exactly BDSIM
+    #     adds it, i.e. how it is split over both ends). Verified for untilted elements
+    #     (test_install_and_track_routes, to ~1e-18 m), but not yet with jaw tilts
+    #     (jawTiltLeft/Right) or tilted crystals, where the jaw/crystal surface at the
+    #     element ends is not perpendicular to s.
     coll._drift(particles, -coll.length_front)
 
     return True  # Continue tracking
