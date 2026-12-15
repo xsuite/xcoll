@@ -25,16 +25,16 @@ class FlukaInterface(BaseInterface):
     _paths = {'fluka': 2, 'flukaserver': 1, 'linebuilder': 0}
     _optional_paths = {'flair': 1}
     _read_only_paths = {'fedb': 0}
+    _executables = {'fluka': 'rfluka', 'flukaserver': 'flukaserver', 'flair': 'flair'}
 
     def __init__(self):
         super().__init__()
         # Initialize the FEDB
         self._init_fedb()
-        self.save()
 
     @property
     def fedb(self):
-        return self.data_dir / 'fedb'
+        return FsPath(os.environ.get('XCOLL_FEDB_PATH', self.data_dir / 'fedb')).expanduser().absolute()
 
     @property
     def compiled(self):
@@ -46,6 +46,7 @@ class FlukaInterface(BaseInterface):
 
 
     def compile(self, flukaio_lib=None, flukaio_path=None, verbose=False):
+        self.lib_dir.mkdir(parents=True, exist_ok=True)
         # Check all dependencies
         self.assert_installed('make', verbose=verbose)
         self.assert_installed('cmake', verbose=verbose)
@@ -127,7 +128,7 @@ class FlukaInterface(BaseInterface):
             for path in _FORTRAN_SRC.glob('*'):
                 path.copy_to(dest, method='mount')
             with temporary_cwd(dest):
-                cmd = run(['python', '-m', 'numpy.f2py', '-m', 'pyflukaf', 'pyfluka.f90',
+                cmd = run([sys.executable, '-m', 'numpy.f2py', '-m', 'pyflukaf', 'pyfluka.f90',
                         '--quiet'], stdout=PIPE, stderr=PIPE)
                 if cmd.returncode == 0:
                     if verbose:
@@ -357,9 +358,16 @@ class FlukaInterface(BaseInterface):
                                        f"{file_path.as_posix()}")
         return file_path
 
+    def _set_loaded_path(self, key, value):
+        if key == 'linebuilder' and value is not None:
+            value = FsPath(value).expanduser().absolute()
+            if (value / 'linebuilder').is_dir():
+                value = value / 'linebuilder'
+        super()._set_loaded_path(key, value)
+
     def __setattr__(self, key, value):
         if key == 'linebuilder' and value is not None:
-            value = self._resolve_linebuilder_path(value)
+            value = self._resolve_linebuilder_path(FsPath(value).expanduser().absolute())
         super().__setattr__(key, value)
 
 

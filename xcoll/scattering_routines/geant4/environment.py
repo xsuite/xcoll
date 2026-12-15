@@ -5,45 +5,20 @@
 
 import os
 import re
+import sys
 import requests
 from subprocess import run
 
 from ...package_env import BaseInterface
+from ..._config import _atomic_copy
 from ...general import _pkg_root
 from ...xaux import FsPath, track_construction, temporary_cwd
 
 
 @track_construction
 class Geant4Interface(BaseInterface):
-    _read_only_paths = {'bdsim': 0, 'geant4': 0}
-
-    def __init__(self):
-        super().__init__()
-        self._geant4 = None
-        self._bdsim = None
-        self._geant4_sourced = False
-        self._bdsim_sourced = False
-        try:
-            cmd = run(['which', 'geant4-config'], capture_output=True)
-        except FileNotFoundError:
-            pass
-        else:
-            if cmd.returncode == 0:
-                path = FsPath(cmd.stdout.decode().strip())
-                if path.exists():
-                    self._geant4 = path
-                    self._geant4_sourced = True
-        try:
-            cmd = run(['which', 'bdsim'], capture_output=True)
-        except FileNotFoundError:
-            pass
-        else:
-            if cmd.returncode == 0:
-                path = FsPath(cmd.stdout.decode().strip())
-                if path.exists():
-                    self._bdsim = path
-                    self._bdsim_sourced = True
-        self.save()
+    _paths = {'bdsim': 0, 'geant4': 0}
+    _executables = {'bdsim': 'bdsim', 'geant4': 'geant4-config'}
 
     @property
     def compiled(self):
@@ -52,14 +27,11 @@ class Geant4Interface(BaseInterface):
         try:
             from g4interface import XtrackInterface
             return True
-        except (ModuleNotFoundError, ImportError) as error:
+        except (ModuleNotFoundError, ImportError):
             return False
 
-    @property
-    def ready(self):
-        return super().ready and self._geant4_sourced and self._bdsim_sourced
-
     def compile(self, verbose=True, verbose_compile_output=False):
+        self.lib_dir.mkdir(parents=True, exist_ok=True)
         # Check all dependencies
         self.assert_installed('make', verbose=verbose)
         self.assert_installed('cmake', verbose=verbose)
@@ -97,9 +69,14 @@ class Geant4Interface(BaseInterface):
         with temporary_cwd(dest):
             self._adapt_source_to_bdsim_version(bdsim_version, verbose)
 
-            # Configure
+            # Configure with the selected installations, not just the active PATH.
             ctab = '    '
-            cmd = run(['cmake', '-S', '.', '-B', 'build'], capture_output=True)
+            prefixes = [self.bdsim.resolve().parent.parent.as_posix(),
+                        self.geant4.resolve().parent.parent.as_posix()]
+            prefixes += [pp for pp in os.environ.get('CMAKE_PREFIX_PATH', '').split(os.pathsep) if pp]
+            cmd = run(['cmake', '-S', '.', '-B', 'build',
+                       f'-DPython3_EXECUTABLE={sys.executable}',
+                       '-DCMAKE_PREFIX_PATH=' + ';'.join(prefixes)], capture_output=True)
             if cmd.returncode != 0:
                 stderr = cmd.stderr.decode('UTF-8').strip()
                 raise RuntimeError(f"Failed to build Xcoll-BDSIM interface!\nError given is:\n{stderr}")
@@ -133,7 +110,8 @@ class Geant4Interface(BaseInterface):
             raise RuntimeError(f"Failed Xcoll-BDSIM compilation! No shared "
                             f"library found in {dest / 'build'}!")
         so = FsPath(so[0])
-        so.move_to(self.lib_dir / so.name)
+        _atomic_copy(so, self.lib_dir / so.name)
+        sys.path_importer_cache.pop(self.lib_dir.as_posix(), None)
         if verbose:
             print(f"Created Xcoll-BDSIM shared library in {self.lib_dir / so.name}.")
         # Clean up the temporary directory
@@ -141,18 +119,12 @@ class Geant4Interface(BaseInterface):
 
 
     def assert_geant4_installed(self):
-        if self.geant4 is None:
-            raise RuntimeError("Could not find Geant4 installation! Please install Geant4.")
-        if not self._geant4_sourced:
-            raise RuntimeError(f"Geant4 installation found in {self.geant4} "
-                               f"but not active! Please source environment.")
+        if self.geant4 is None or not self.geant4.is_file() or not os.access(self.geant4, os.X_OK):
+            raise RuntimeError(f"Could not find executable geant4-config at {self.geant4}!")
 
     def assert_bdsim_installed(self):
-        if self.bdsim is None:
-            raise RuntimeError("Could not find BDSIM installation! Please install BDSIM.")
-        if not self._bdsim_sourced:
-            raise RuntimeError(f"BDSIM installation found in {self.bdsim} "
-                               f"but not active! Please source environment.")
+        if self.bdsim is None or not self.bdsim.is_file() or not os.access(self.bdsim, os.X_OK):
+            raise RuntimeError(f"Could not find executable bdsim at {self.bdsim}!")
 
     def assert_environment_ready(self):
         self.assert_geant4_installed()
@@ -161,7 +133,8 @@ class Geant4Interface(BaseInterface):
 
 
     def get_bdsim_version(self):
-        cmd = run(['bdsim', '--version'], capture_output=True)
+        self.assert_bdsim_installed()
+        cmd = run([self.bdsim.as_posix(), '--version'], capture_output=True)
         if cmd.returncode != 0:
             stderr = cmd.stderr.decode('UTF-8').strip()
             raise RuntimeError(f"Failed to run 'bdsim --version'!\nError given is:\n{stderr}")
@@ -184,10 +157,10 @@ class Geant4Interface(BaseInterface):
     # were added to the develop branch without a version bump.
     def _bdsim_headers(self, name):
         roots = []
-        if os.environ.get('BDSIM'):
-            roots.append(FsPath(os.environ['BDSIM']))
         if self.bdsim is not None:
             roots.append(FsPath(self.bdsim).resolve().parent.parent)
+        if os.environ.get('BDSIM'):
+            roots.append(FsPath(os.environ['BDSIM']))
         for root in roots:
             header = root / 'include' / 'bdsim' / name
             if header.exists():
