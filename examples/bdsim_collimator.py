@@ -1,4 +1,3 @@
-%autoreload 2
 import bdsim
 import xcoll as xc
 import xtrack as xt
@@ -32,13 +31,27 @@ part = xp.Particles(
 part0 = part.copy()
 part1 = part.copy()
 
+# Raw call to the BDSIM link, bypassing xcoll's track_core
+# ---------------------------------------------------------
+# This is only for illustration and debugging: use coll1.track() (below) for physics.
+# The link only fills the physics coordinates of the secondaries, and gives the lost
+# primaries the state -333; coll1.track() also does the bookkeeping (loss states,
+# particle IDs, energy deposition, return filters, ...). It also corrects for the
+# 250 nm BDSIM margin (track_pre/track_post), which is ignored here.
 print(xc.bdsim.engine._link_ids)
-name = next(iter(xc.bdsim.engine._link_ids))
-xc.bdsim.engine._link.TrackXSuite(0, name, part0)
-# Note: the raw link call only fills the physics coordinates of secondaries;
-# coll1.track() below (through xcoll's track_core) also completes their bookkeeping.
-part0.beta0 = np.ones(len(part0.beta0)) * part0.beta0[0]
-part0.update_delta(part0.delta)
+name = coll1.geant4_id
+link_id = xc.bdsim.engine._link_ids[name]
+if xc.bdsim.engine.reentry_protection_enabled:
+    # BDSIM runs in a separate process (rpyc): send the arrays, and copy the result back
+    from xcoll.scattering_routines.bdsim.engine_server import (pack_arrays, unpack_arrays,
+                                PARTICLE_FIELDS_IN, PARTICLE_FIELDS_INOUT)
+    result = unpack_arrays(xc.bdsim.engine._link.track(link_id, name,
+                                                       pack_arrays(part0, PARTICLE_FIELDS_IN)))
+    for ff in PARTICLE_FIELDS_INOUT:
+        np.asarray(getattr(part0, ff))[:] = result[ff]
+else:
+    # BDSIM runs in this process: the link writes into the particle arrays directly
+    xc.bdsim.engine._link.link.TrackXSuite(link_id, name, part0, 0)
 
 x_alive = part0.x[part0.state == 1]      # survived
 x_lost  = part0.x[part0.state == -333]   # lost on collimator
@@ -65,16 +78,19 @@ plt.show()
 
 coll1.track(part1)
 
+# Lost primaries are LOST_ON_MATERIAL (-330), or VIRTUAL_ENERGY (-350) when they
+# deposited less than their rest mass (the rest left with the secondaries)
+lost1   = (part1.state < 0) & (part1.particle_id < npart)
 x_alive = part1.x[part1.state == 1]      # survived
-x_lost  = part1.x[part1.state == -330]   # lost on collimator
+x_lost  = part1.x[lost1]                 # lost on collimator
 y_alive = part1.y[part1.state == 1]      # survived
-y_lost  = part1.y[part1.state == -330]   # lost on collimator
+y_lost  = part1.y[lost1]                 # lost on collimator
 
 bins = np.linspace(-5e-3, 5e-3, 200)
 
 plt.figure()
 plt.hist(x_alive, bins=bins, color='green', alpha=0.6, label='alive (state=1)')
-plt.hist(x_lost,  bins=bins, color='red',   alpha=0.6, label='lost (state=-333)')
+plt.hist(x_lost,  bins=bins, color='red',   alpha=0.6, label='lost (state=-330/-350)')
 plt.xlabel('x [m]')
 plt.ylabel('count')
 plt.legend()
@@ -82,8 +98,10 @@ plt.show()
 
 plt.figure()
 plt.hist(y_alive, bins=bins, color='green', alpha=0.6, label='alive (state=1)')
-plt.hist(y_lost,  bins=bins, color='red',   alpha=0.6, label='lost (state=-333)')
+plt.hist(y_lost,  bins=bins, color='red',   alpha=0.6, label='lost (state=-330/-350)')
 plt.xlabel('y [m]')
 plt.ylabel('count')
 plt.legend()
 plt.show()    
+
+xc.bdsim.engine.stop(clean=True)
