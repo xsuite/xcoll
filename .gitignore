@@ -1,6 +1,10 @@
 tests/assets/
 tests/pytest*results.html
 benchmarks/results/
+# BDSIM example outputs and run folders (kept outside of the repository for now)
+bdsim_run_*/
+examples/plots/lossmaps/lossmap_bdsim_*
+examples/results/*bdsim*
 .pytest_cache/
 
 # Byte-compiled / optimized / DLL files
