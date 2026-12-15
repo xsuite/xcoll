@@ -17,6 +17,15 @@ from ..scattering_routines.bdsim import BdsimEngine, track_pre, track_core, trac
 from ..materials import _DEFAULT_MATERIAL, _resolve_material
 
 
+def _warn_no_interaction_record():
+    # TODO: log impacts (and exits/scatterings) for BDSIM elements. Geant4 does this in
+    #     a C kernel (geant4_collimator.h) that checks which particles hit the jaws.
+    # Single call site, such that Python shows the warning only once per session
+    warnings.warn("Interaction records (impacts, exits, scatterings) are not yet "
+                  "supported for BDSIM elements: nothing will be logged for them.",
+                  UserWarning)
+
+
 # Fields that every BDSIM element needs, on top of those of its xcoll base class
 _bdsim_xofields = {
     'geant4_id':    xo.String,
@@ -150,6 +159,8 @@ class _BdsimMixin:
 
     def track(self, part):
         if track_pre(self, part):
+            if self._record_interactions % 8:
+                _warn_no_interaction_record()
             track_core(self, part)
             track_post(self, part)
         else:
@@ -175,6 +186,8 @@ class _BdsimMixin:
         and xc.bdsim.engine.is_running():
             # TODO: support updating an element after it has been installed
             raise ValueError(f'Engine is running; {self.__class__.__name__} is frozen.')
+        if name in ('record_impacts', 'record_exits', 'record_scatterings') and value is True:
+            _warn_no_interaction_record()
         super().__setattr__(name, value)
 
     @classmethod

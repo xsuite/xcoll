@@ -82,6 +82,24 @@ def test_neutral_particles_warning():
 
 
 @pytest.mark.bdsim
+def test_interaction_record_warning():
+    # Impacts etc. are not logged for BDSIM elements yet: warn when they are requested
+    import warnings
+    _stop_if_running()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        coll = xc.BdsimCollimator(length=0.6, jaw=0.001, material='Ti')
+        crys = xc.BdsimCrystal(length=0.004, jaw=0.001, material='Si', bending_angle=50e-6)
+    assert not any('Interaction records' in str(ww.message) for ww in caught)
+    with pytest.warns(UserWarning, match='Interaction records'):
+        xc.InteractionRecord(elements=[coll, crys], record_impacts=True)
+    for attr in ['record_impacts', 'record_exits', 'record_scatterings']:
+        el = xc.BdsimCollimator(length=0.6, jaw=0.001, material='Ti')
+        with pytest.warns(UserWarning, match='Interaction records'):
+            setattr(el, attr, True)
+
+
+@pytest.mark.bdsim
 @needs_rpyc
 def test_reload_bdsim():
     # With re-entry protection (rpyc), every start runs BDSIM in a new process,
