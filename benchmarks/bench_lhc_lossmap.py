@@ -5,7 +5,6 @@ Only tracking and/or LossMap are timed; sequence loading, installation,
 Twiss, pencil generation, compilation, and per-round particle copying are not.
 """
 
-import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -14,13 +13,14 @@ import xobjects as xo
 import xtrack as xt
 import xcoll as xc
 
+try:
+    from .input_hashes import input_hashes
+except ImportError:
+    from input_hashes import input_hashes
+
 DATA = Path(__file__).resolve().parents[1] / "tests" / "data"
 SEED_COORDS = 20261109
 SEED_PARTICLES = 24681357
-
-
-def _sha256(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _build_lhc_case(n_particles, n_turns, include_crystals):
@@ -30,7 +30,7 @@ def _build_lhc_case(n_particles, n_turns, include_crystals):
     This helper stays in this benchmark file for readability.
     """
     beam = 1
-    sequence = DATA / "sequence_lhc_run3_b1.json"
+    sequence = DATA / "sequence_lhc_run3_b1.json.gz"
     database = DATA / "colldb_lhc_run3_ir7.yaml"
     if not sequence.exists() or not database.exists():
         pytest.skip(f"LHC benchmark data not found in {DATA}")
@@ -88,8 +88,7 @@ def _build_lhc_case(n_particles, n_turns, include_crystals):
     restore(counters)
     assert reference.num_losses > 0
 
-    hashes = {"sequence_sha256": _sha256(sequence),
-              "collimator_database_sha256": _sha256(database)}
+    hashes = input_hashes(sequence, database)
     return line, p0, pretracked, counters, restore, reference, hashes
 
 

@@ -42,7 +42,7 @@ nemitt_y = 2.5e-6
 
 
 # Import a Run 3 LHC lattice without apertures
-env = xt.load(path_in / 'machines' / f'lhc_run3_b{beam}_no_aper.json')
+env = xt.load(path_in / 'machines' / f'lhc_run3_b{beam}_no_aper.json.gz')
 line = env[f'lhcb{beam}']
 
 

@@ -3,7 +3,7 @@
     "fedb_series": "maria",
     "fedb_tag": "TCPCHB1",
     "side": "left",
-    "angle": 0,
+    "angle_deg": 0,
     "length": null,
     "width": null,
     "height": null,

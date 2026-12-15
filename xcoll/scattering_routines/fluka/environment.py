@@ -3,10 +3,12 @@
 # Copyright (c) CERN, 2025.                 #
 # ######################################### #
 
+import json
 import os
 import sys
 from math import floor, log10
 from subprocess import run, PIPE
+from tempfile import TemporaryDirectory
 
 from ...package_env import BaseInterface
 from ...general import _pkg_root
@@ -177,12 +179,16 @@ class FlukaInterface(BaseInterface):
         self._init_fedb(overwrite=True)  # Always overwrite the build-in FEDB (for in-between modifications in Xcoll)
         # Get assemblies
         for file in fedb_path.glob(f'assemblies/*.lbp'):
-            if (self.fedb / 'assemblies' / file.name).exists() and not overwrite:
+            meta = _FEDB_TEMPLATE / 'metadata' / 'coupling' / f'{file.name}.json'
+            obsolete = meta.name in self._obsolete_fedb_metadata
+            if obsolete and not meta.exists():
+                # No authoritative replacement: do not discard custom metadata.
+                continue
+            if (self.fedb / 'assemblies' / file.name).exists() and not (overwrite or obsolete):
                 if verbose:
                     print(f"Warning: Assembly {file.name} already exists in Xcoll. "
                          + "Use overwrite=True to overwrite it.")
                 continue
-            meta = _FEDB_TEMPLATE / 'metadata' / 'coupling' / f'{file.name}.json'
             if meta.exists():
                 pro = xc.FlukaAssembly.from_json(meta)
                 if verbose:
@@ -197,12 +203,15 @@ class FlukaInterface(BaseInterface):
             pro.file = file
         # Get prototypes
         for file in fedb_path.glob(f'prototypes/*.inp'):
-            if (self.fedb / 'prototypes' / file.name).exists() and not overwrite:
+            meta = _FEDB_TEMPLATE / 'metadata' / 'coupling' / f'{file.name}.json'
+            obsolete = meta.name in self._obsolete_fedb_metadata
+            if obsolete and not meta.exists():
+                continue
+            if (self.fedb / 'prototypes' / file.name).exists() and not (overwrite or obsolete):
                 if verbose:
                     print(f"Warning: Prototype {file.name} already exists in Xcoll. "
                          + "Use overwrite=True to overwrite it.")
                 continue
-            meta = _FEDB_TEMPLATE / 'metadata' / 'coupling' / f'{file.name}.json'
             if meta.exists():
                 pro = xc.FlukaPrototype.from_json(meta)
                 if verbose:
@@ -223,6 +232,7 @@ class FlukaInterface(BaseInterface):
             file.copy_to(self.fedb / 'stepsizes' / file.name, method='mount')
         # Link the new files into the registry
         self._init_fedb()
+        self._assert_fedb_metadata_current()
 
 
     def set_fluka_environment(self):
@@ -250,6 +260,7 @@ class FlukaInterface(BaseInterface):
 
 
     def create_temp_fedb(self, assemblies):
+        self._assert_fedb_metadata_current()
         fedb = FsPath('temp_fedb').resolve()
         fedb.mkdir(parents=True)
         (fedb / 'assemblies').mkdir(parents=True)
@@ -283,17 +294,51 @@ class FlukaInterface(BaseInterface):
     # === Private Methods ===
     # =======================
 
+    def _find_obsolete_fedb_metadata(self):
+        obsolete = set()
+        for file in (self.fedb / 'metadata').glob('*_*.json'):
+            with file.open('r') as fid:
+                if 'angle' in json.load(fid):
+                    obsolete.add(file.name)
+        return obsolete
+
+    def _assert_fedb_metadata_current(self):
+        if self._obsolete_fedb_metadata:
+            files = ', '.join(sorted(self._obsolete_fedb_metadata))
+            raise RuntimeError(
+                f"The installed FEDB at {self.fedb} uses obsolete angular metadata "
+                f"({files}). Please reimport the original FEDB with "
+                "xc.fluka.interface.import_fedb(fedb_path). "
+                "For custom metadata without a bundled replacement, back up the files "
+                "and update them to use explicit angular units, then restart Python. "
+                "Unresolved obsolete metadata has not been modified.")
+
     def _init_fedb(self, overwrite=False):
         from xcoll import FlukaPrototype
+        obsolete = self._find_obsolete_fedb_metadata()
         self.fedb.mkdir(parents=True, exist_ok=True)
         for directory in ['assemblies', 'materials', 'stepsizes', 'metadata', 'prototypes']:
             (self.fedb / directory).mkdir(parents=True, exist_ok=True)
             for f in (_FEDB_TEMPLATE / directory).glob('*.*'):
                 new_file = self.fedb / directory / f.name
+                if directory == 'metadata' and f.name in obsolete:
+                    # Only refresh package-owned metadata here, not the metadata in
+                    # metadata/coupling (which belongs to explicitly imported FEDBs).
+                    # Replace atomically in case several processes initialise Xcoll.
+                    with TemporaryDirectory(dir=new_file.parent) as tmp:
+                        replacement = FsPath(tmp) / f.name
+                        f.copy_to(replacement, method='mount')
+                        replacement.replace(new_file)
+                    continue
                 if new_file.exists() and overwrite:
                     new_file.unlink()
                 if not new_file.exists():
                     f.copy_to(new_file, method='mount')
+        self._obsolete_fedb_metadata = self._find_obsolete_fedb_metadata()
+        if self._obsolete_fedb_metadata:
+            # Keep the interface available for import_fedb(), but do not expose a
+            # partially loaded registry: short names could resolve to the wrong series.
+            return
         prototypes = (self.fedb / 'metadata').glob('*_*.json')
         for file in prototypes:
             FlukaPrototype.from_json(file)

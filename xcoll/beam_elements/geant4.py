@@ -63,15 +63,15 @@ class Geant4Collimator(BaseCollimator):
         self.length_back = -250e-9
 
     @property
-    def angle(self):
-        return BaseCollimator.angle.fget(self)
+    def angle_rad(self):
+        return BaseCollimator.angle_rad.fget(self)
 
-    @angle.setter
-    def angle(self, val):
+    @angle_rad.setter
+    def angle_rad(self, val):
         if hasattr(val, '__iter__') and len(val) == 2 and val[0] != val[1]:
             raise ValueError('The Geant4 scattering engine does not '
                            + 'support unequal jaw rotation angles')
-        BaseCollimator.angle.fset(self, val)
+        BaseCollimator.angle_rad.fset(self, val)
 
     @property
     def material(self):

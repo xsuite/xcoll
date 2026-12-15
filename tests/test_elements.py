@@ -32,7 +32,7 @@ import pytest
 #
 # The dictionary 'base_user_fields' works the same as 'base_dict_fields', but is
 # for fields that are not saved in the to_dict but only directly accessible in
-# python (like 'angle_L').
+# python (like 'angle_L_rad').
 #
 # The list 'base_user_fields_read_only' is for fields that should not be written
 # to: it is verified that an exception is raised.
@@ -114,16 +114,16 @@ base_coll_fields = {**base_fields,
     '_nemitt_y': 2.5e-6
 }
 base_coll_dict_fields = [*base_dict_fields,
-    {'field': 'angle', 'val':  40,       'expected': {'_sin_zL': np.sin(40*np.pi/180), '_cos_zL': np.cos(40*np.pi/180), '_sin_zR': np.sin(40*np.pi/180), '_cos_zR': np.cos(40*np.pi/180)}},
-    {'field': 'angle', 'val':  [40],     'expected': {'_sin_zL': np.sin(40*np.pi/180), '_cos_zL': np.cos(40*np.pi/180), '_sin_zR': np.sin(40*np.pi/180), '_cos_zR': np.cos(40*np.pi/180)}},
-    {'field': 'angle', 'val':  [40, 47], 'expected': {'_sin_zL': np.sin(40*np.pi/180), '_cos_zL': np.cos(40*np.pi/180), '_sin_zR': np.sin(47*np.pi/180), '_cos_zR': np.cos(47*np.pi/180)}},
-    {'field': 'jaw',   'val':  0.015,                                'expected': {'jaw_LU': 0.01512, 'jaw_RU': -0.015, 'jaw_LD': 0.01488, 'jaw_RD': -0.015,  'jaw_L':  0.015,  'jaw_R':  -0.015,   'jaw': [[0.01512, 0.01488], [-0.015, -0.015]], 'tilt_L': -0.0001692308, 'tilt_R': 0}},  # Existing tilt from base_fields
-    {'field': 'jaw',   'val':  [0.015],                              'expected': {'jaw_LU': 0.01512, 'jaw_RU': -0.015, 'jaw_LD': 0.01488, 'jaw_RD': -0.015,  'jaw_L':  0.015,  'jaw_R':  -0.015,   'jaw': [[0.01512, 0.01488], [-0.015, -0.015]], 'tilt_L': -0.0001692308, 'tilt_R': 0}},
-    {'field': 'jaw',   'val':  [0.015, -0.014],                      'expected': {'jaw_LU': 0.01512, 'jaw_RU': -0.014, 'jaw_LD': 0.01488, 'jaw_RD': -0.014,  'jaw_L':  0.015,  'jaw_R':  -0.014,   'jaw': [[0.01512, 0.01488], [-0.014, -0.014]], 'tilt_L': -0.0001692308, 'tilt_R': 0}},
-    {'field': 'jaw',   'val':  [[0.015, 0.0152], [-0.014, -0.0143]], 'expected': {'jaw_LU': 0.015,   'jaw_RU': -0.014, 'jaw_LD': 0.0152,  'jaw_RD': -0.0143, 'jaw_L':  0.0151, 'jaw_R':  -0.01415, 'jaw': [[0.015, 0.0152], [-0.014, -0.0143]],   'tilt_L': 0.0001538462,  'tilt_R': -0.0002307692}},
-    {'field': 'tilt',  'val':  5.2e-3,           'expected': {'_sin_yL': np.sin(5.2e-3), '_cos_yL': np.cos(5.2e-3), '_sin_yR': np.sin(5.2e-3), '_cos_yR': np.cos(5.2e-3), '_tan_yL': np.tan(5.2e-3), '_tan_yR': np.tan(5.2e-3), 'jaw_LU': 0.01172001523251274,  'jaw_RU': -0.01752998476748726, 'jaw_LD': 0.018479984767487263, 'jaw_RD': -0.010770015232512739, 'jaw_L':  0.0151, 'jaw_R':  -0.01415}},
-    {'field': 'tilt',  'val':  [5.2e-3],         'expected': {'_sin_yL': np.sin(5.2e-3), '_cos_yL': np.cos(5.2e-3), '_sin_yR': np.sin(5.2e-3), '_cos_yR': np.cos(5.2e-3), '_tan_yL': np.tan(5.2e-3), '_tan_yR': np.tan(5.2e-3), 'jaw_LU': 0.01172001523251274,  'jaw_RU': -0.01752998476748726, 'jaw_LD': 0.018479984767487263, 'jaw_RD': -0.010770015232512739, 'jaw_L':  0.0151, 'jaw_R':  -0.01415}},
-    {'field': 'tilt',  'val':  [5.2e-3, 3.7e-3], 'expected': {'_sin_yL': np.sin(5.2e-3), '_cos_yL': np.cos(5.2e-3), '_sin_yR': np.sin(3.7e-3), '_cos_yR': np.cos(3.7e-3), '_tan_yL': np.tan(5.2e-3), '_tan_yR': np.tan(3.7e-3), 'jaw_LU': 0.01172001523251274,  'jaw_RU': -0.01655499451259542, 'jaw_LD': 0.018479984767487263, 'jaw_RD': -0.011745005487404576, 'jaw_L':  0.0151, 'jaw_R':  -0.01415}},
+    {'field': 'angle_deg', 'val':  40,       'expected': {'_sin_zL': np.sin(40*np.pi/180), '_cos_zL': np.cos(40*np.pi/180), '_sin_zR': np.sin(40*np.pi/180), '_cos_zR': np.cos(40*np.pi/180)}},
+    {'field': 'angle_deg', 'val':  [40],     'expected': {'_sin_zL': np.sin(40*np.pi/180), '_cos_zL': np.cos(40*np.pi/180), '_sin_zR': np.sin(40*np.pi/180), '_cos_zR': np.cos(40*np.pi/180)}},
+    {'field': 'angle_deg', 'val':  [40, 47], 'expected': {'_sin_zL': np.sin(40*np.pi/180), '_cos_zL': np.cos(40*np.pi/180), '_sin_zR': np.sin(47*np.pi/180), '_cos_zR': np.cos(47*np.pi/180)}},
+    {'field': 'jaw',   'val':  0.015,                                'expected': {'jaw_LU': 0.01512, 'jaw_RU': -0.015, 'jaw_LD': 0.01488, 'jaw_RD': -0.015,  'jaw_L':  0.015,  'jaw_R':  -0.015,   'jaw': [[0.01512, 0.01488], [-0.015, -0.015]], 'tilt_L_rad': -0.0001692308, 'tilt_R_rad': 0}},  # Existing tilt from base_fields
+    {'field': 'jaw',   'val':  [0.015],                              'expected': {'jaw_LU': 0.01512, 'jaw_RU': -0.015, 'jaw_LD': 0.01488, 'jaw_RD': -0.015,  'jaw_L':  0.015,  'jaw_R':  -0.015,   'jaw': [[0.01512, 0.01488], [-0.015, -0.015]], 'tilt_L_rad': -0.0001692308, 'tilt_R_rad': 0}},
+    {'field': 'jaw',   'val':  [0.015, -0.014],                      'expected': {'jaw_LU': 0.01512, 'jaw_RU': -0.014, 'jaw_LD': 0.01488, 'jaw_RD': -0.014,  'jaw_L':  0.015,  'jaw_R':  -0.014,   'jaw': [[0.01512, 0.01488], [-0.014, -0.014]], 'tilt_L_rad': -0.0001692308, 'tilt_R_rad': 0}},
+    {'field': 'jaw',   'val':  [[0.015, 0.0152], [-0.014, -0.0143]], 'expected': {'jaw_LU': 0.015,   'jaw_RU': -0.014, 'jaw_LD': 0.0152,  'jaw_RD': -0.0143, 'jaw_L':  0.0151, 'jaw_R':  -0.01415, 'jaw': [[0.015, 0.0152], [-0.014, -0.0143]],   'tilt_L_rad': 0.0001538462,  'tilt_R_rad': -0.0002307692}},
+    {'field': 'tilt_rad',  'val':  5.2e-3,           'expected': {'_sin_yL': np.sin(5.2e-3), '_cos_yL': np.cos(5.2e-3), '_sin_yR': np.sin(5.2e-3), '_cos_yR': np.cos(5.2e-3), '_tan_yL': np.tan(5.2e-3), '_tan_yR': np.tan(5.2e-3), 'jaw_LU': 0.01172001523251274,  'jaw_RU': -0.01752998476748726, 'jaw_LD': 0.018479984767487263, 'jaw_RD': -0.010770015232512739, 'jaw_L':  0.0151, 'jaw_R':  -0.01415}},
+    {'field': 'tilt_rad',  'val':  [5.2e-3],         'expected': {'_sin_yL': np.sin(5.2e-3), '_cos_yL': np.cos(5.2e-3), '_sin_yR': np.sin(5.2e-3), '_cos_yR': np.cos(5.2e-3), '_tan_yL': np.tan(5.2e-3), '_tan_yR': np.tan(5.2e-3), 'jaw_LU': 0.01172001523251274,  'jaw_RU': -0.01752998476748726, 'jaw_LD': 0.018479984767487263, 'jaw_RD': -0.010770015232512739, 'jaw_L':  0.0151, 'jaw_R':  -0.01415}},
+    {'field': 'tilt_rad',  'val':  [5.2e-3, 3.7e-3], 'expected': {'_sin_yL': np.sin(5.2e-3), '_cos_yL': np.cos(5.2e-3), '_sin_yR': np.sin(3.7e-3), '_cos_yR': np.cos(3.7e-3), '_tan_yL': np.tan(5.2e-3), '_tan_yR': np.tan(3.7e-3), 'jaw_LU': 0.01172001523251274,  'jaw_RU': -0.01655499451259542, 'jaw_LD': 0.018479984767487263, 'jaw_RD': -0.011745005487404576, 'jaw_L':  0.0151, 'jaw_R':  -0.01415}},
     {'field': 'gap',   'val':  5,       'expected': {'gap': 5,       'gap_L': 5, 'gap_R': -5}},
     {'field': 'gap',   'val':  [5],     'expected': {'gap': 5,       'gap_L': 5, 'gap_R': -5}},
     {'field': 'gap',   'val':  [5, -3], 'expected': {'gap': [5, -3], 'gap_L': 5, 'gap_R': -3}},
@@ -138,22 +138,18 @@ base_coll_dict_fields = [*base_dict_fields,
     {'field': 'side',  'val':  '-+',    'expected': {'_side': 0,  '_jaw_LU': 2.9966200152325128, '_jaw_RU': -3.0024049945125952, '_jaw_LD': 3.0033799847674874,  '_jaw_RD': -2.9975950054874047, 'gap_L': None, 'gap_R': None, 'jaw_LU': None, 'jaw_LD': None, 'jaw_RU': None, 'jaw_RD': None}}
 ]
 base_coll_user_fields = [*base_user_fields,
-    {'field': 'angle_L',   'val':  40,               'expected': {'_sin_zL': np.sin(40*np.pi/180), '_cos_zL': np.cos(40*np.pi/180)}},
-    {'field': 'angle_R',   'val':  43,               'expected': {'_sin_zR': np.sin(43*np.pi/180), '_cos_zR': np.cos(43*np.pi/180)}},
-    {'field': 'tilt_L',    'val':  0.5*np.pi/180,    'expected': {'_sin_yL': np.sin(0.5*np.pi/180), '_cos_yL': np.cos(0.5*np.pi/180), '_tan_yL': np.tan(0.5*np.pi/180)}},
-    {'field': 'tilt_R',    'val':  0.7*np.pi/180,    'expected': {'_sin_yR': np.sin(0.7*np.pi/180), '_cos_yR': np.cos(0.7*np.pi/180), '_tan_yR': np.tan(0.7*np.pi/180)}},
-    {'field': 'jaw_L',     'val':  0.013,            'expected': {'jaw_LU': 0.007327751926056947, '_jaw_RU': -3.0079410505429107, 'jaw_LD': 0.018672248073943076, '_jaw_RD': -2.9920589494570894,   'tilt':  [0.0087266463, 0.0122173048], 'jaw_RU': None, 'jaw_RD': None}},
-    {'field': 'jaw_R',     'val':  -0.011,           'expected': {'jaw_LU': 0.007327751926056947, 'jaw_RU': -0.01894105054291073, 'jaw_LD': 0.018672248073943076, 'jaw_RD': -0.0030589494570893994, 'tilt':  [0.0087266463, 0.0122173048]}},
+    {'field': 'angle_L_rad',   'val':  np.deg2rad(40),               'expected': {'_sin_zL': np.sin(40*np.pi/180), '_cos_zL': np.cos(40*np.pi/180)}},
+    {'field': 'angle_R_rad',   'val':  np.deg2rad(43),               'expected': {'_sin_zR': np.sin(43*np.pi/180), '_cos_zR': np.cos(43*np.pi/180)}},
+    {'field': 'tilt_L_rad',    'val':  0.5*np.pi/180,    'expected': {'_sin_yL': np.sin(0.5*np.pi/180), '_cos_yL': np.cos(0.5*np.pi/180), '_tan_yL': np.tan(0.5*np.pi/180)}},
+    {'field': 'tilt_R_rad',    'val':  0.7*np.pi/180,    'expected': {'_sin_yR': np.sin(0.7*np.pi/180), '_cos_yR': np.cos(0.7*np.pi/180), '_tan_yR': np.tan(0.7*np.pi/180)}},
+    {'field': 'jaw_L',     'val':  0.013,            'expected': {'jaw_LU': 0.007327751926056947, '_jaw_RU': -3.0079410505429107, 'jaw_LD': 0.018672248073943076, '_jaw_RD': -2.9920589494570894,   'tilt_rad':  [0.0087266463, 0.0122173048], 'jaw_RU': None, 'jaw_RD': None}},
+    {'field': 'jaw_R',     'val':  -0.011,           'expected': {'jaw_LU': 0.007327751926056947, 'jaw_RU': -0.01894105054291073, 'jaw_LD': 0.018672248073943076, 'jaw_RD': -0.0030589494570893994, 'tilt_rad':  [0.0087266463, 0.0122173048]}},
     {'field': 'gap_L',     'val':  5,                'expected': {'gap': [5, None],  'gap_L': 5, 'gap_R': None}},
     {'field': 'gap_R',     'val':  -3,               'expected': {'gap': [5, -3],    'gap_L': 5, 'gap_R': -3}},
     {'field': 'align',     'val':  'upstream',       'expected': {'align': 'upstream'}},
     {'field': 'align',     'val':  'downstream',     'expected': {'align': 'downstream'}},
-    {'field': 'emittance', 'val':  3.5e-6,           'expected': {'emittance': 3.5e-6,  'nemitt_x': 3.5e-6,  'nemitt_y': 3.5e-6}},
-    {'field': 'emittance', 'val':  [3.25e-6],        'expected': {'emittance': 3.25e-6, 'nemitt_x': 3.25e-6, 'nemitt_y': 3.25e-6}},
-    {'field': 'emittance', 'val':  [3.0e-6, 3.0e-6], 'expected': {'emittance': 3.0e-6,  'nemitt_x': 3.0e-6,  'nemitt_y': 3.0e-6}},
-    {'field': 'emittance', 'val':  [2.0e-6, 2.5e-6], 'expected': {'emittance': [2.0e-6, 2.5e-6], 'nemitt_x': 2.0e-6, 'nemitt_y': 2.5e-6}},
-    {'field': 'nemitt_x',  'val':  1.5e-6,           'expected': {'emittance': [1.5e-6, 2.5e-6], 'nemitt_x': 1.5e-6, 'nemitt_y': 2.5e-6}},
-    {'field': 'nemitt_y',  'val':  1.5e-6,           'expected': {'emittance': 1.5e-6, 'nemitt_x': 1.5e-6, 'nemitt_y': 1.5e-6}}
+    {'field': 'nemitt_x',  'val':  1.5e-6,           'expected': {'nemitt_x': 1.5e-6, 'nemitt_y': 2.5e-6}},
+    {'field': 'nemitt_y',  'val':  1.5e-6,           'expected': {'nemitt_x': 1.5e-6, 'nemitt_y': 1.5e-6}}
 ]
 base_coll_user_fields_read_only = base_user_fields_read_only
 
@@ -176,9 +172,9 @@ base_crystal_fields = {**base_fields,
     'height':           0.02
 }
 base_crystal_dict_fields = [*base_dict_fields,
-    {'field': 'angle',          'val':  40,      'expected': {'_sin_z': np.sin(40*np.pi/180), '_cos_z': np.cos(40*np.pi/180)}},
+    {'field': 'angle_deg',          'val':  40,      'expected': {'_sin_z': np.sin(40*np.pi/180), '_cos_z': np.cos(40*np.pi/180)}},
     {'field': 'jaw',            'val':  0.015,   'expected': {'jaw': 0.015, 'jaw_U': 0.015, 'jaw_D': 0.08540449144429954}},
-    {'field': 'tilt',           'val':  5.2e-3,  'expected': {'_sin_y': np.sin(5.2e-3), '_cos_y': np.cos(5.2e-3), '_tan_y': np.tan(5.2e-3), 'jaw_U': 0.015,  'jaw_D': 0.09238350714959694}},
+    {'field': 'tilt_rad',           'val':  5.2e-3,  'expected': {'_sin_y': np.sin(5.2e-3), '_cos_y': np.cos(5.2e-3), '_tan_y': np.tan(5.2e-3), 'jaw_U': 0.015,  'jaw_D': 0.09238350714959694}},
     {'field': 'gap',            'val':  5,       'expected': {'gap': 5, '_gap': 5}},
     {'field': 'side',           'val':  'left',  'expected': {'_side': 1,  'jaw_D': 0.09238350714959694}},
     {'field': 'side',           'val':  'right', 'expected': {'_side': -1, 'jaw_D': 0.09206107586980695}},
@@ -192,12 +188,8 @@ base_crystal_dict_fields = [*base_dict_fields,
 base_crystal_user_fields = [*base_user_fields,
     {'field': 'jaw_U',     'val':  0.013,            'expected': {'jaw': 0.013, 'jaw_U': 0.013, 'jaw_D': 0.06513730900985289}},
     {'field': 'align',     'val':  'upstream',       'expected': {'align': 'upstream'}},
-    {'field': 'emittance', 'val':  3.5e-6,           'expected': {'emittance': 3.5e-6,           'nemitt_x': 3.5e-6,  'nemitt_y': 3.5e-6}},
-    {'field': 'emittance', 'val':  [3.25e-6],        'expected': {'emittance': 3.25e-6,          'nemitt_x': 3.25e-6, 'nemitt_y': 3.25e-6}},
-    {'field': 'emittance', 'val':  [3.0e-6, 3.0e-6], 'expected': {'emittance': 3.0e-6,           'nemitt_x': 3.0e-6,  'nemitt_y': 3.0e-6}},
-    {'field': 'emittance', 'val':  [2.0e-6, 2.5e-6], 'expected': {'emittance': [2.0e-6, 2.5e-6], 'nemitt_x': 2.0e-6,  'nemitt_y': 2.5e-6}},
-    {'field': 'nemitt_x',  'val':  1.5e-6,           'expected': {'emittance': [1.5e-6, 2.5e-6], 'nemitt_x': 1.5e-6,  'nemitt_y': 2.5e-6}},
-    {'field': 'nemitt_y',  'val':  1.5e-6,           'expected': {'emittance': 1.5e-6,           'nemitt_x': 1.5e-6,  'nemitt_y': 1.5e-6}}
+    {'field': 'nemitt_x',  'val':  1.5e-6,           'expected': {'nemitt_x': 1.5e-6, 'nemitt_y': 2.5e-6}},
+    {'field': 'nemitt_y',  'val':  1.5e-6,           'expected': {'nemitt_x': 1.5e-6, 'nemitt_y': 1.5e-6}}
 ]
 base_crystal_user_fields_read_only = base_user_fields_read_only
 
@@ -550,7 +542,7 @@ def _check_all_elements(elem, fields, dict_fields, user_fields, user_fields_read
     elem.gap = None
 
     # Exercise deprecated properties explicitly until they are removed.
-    deprecated = {'emittance', 'nemitt_x', 'nemitt_y', 'gemitt_x', 'gemitt_y'}
+    deprecated = {'nemitt_x', 'nemitt_y', 'gemitt_x', 'gemitt_y'}
 
     def read(field):
         if field in deprecated:

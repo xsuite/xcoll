@@ -26,9 +26,9 @@ def test_fluka_input_single(el_type, register_cleanup):
     if xc.fluka.engine.is_running():
         xc.fluka.engine.stop(clean=True)
     if el_type == 'collimator':
-        coll = xc.FlukaCollimator(length=0.456, angle=32, jaw=[0.01, -0.02], tilt=[10e-6, -8.7e-6], material='Yttrium')
+        coll = xc.FlukaCollimator(length=0.456, angle_deg=32, jaw=[0.01, -0.02], tilt_rad=[10e-6, -8.7e-6], material='Yttrium')
     else:
-        coll = xc.FlukaCrystal(length=0.002, side='-', angle=90, jaw=-0.01, tilt=43e-6, material='Yttrium', bending_radius=65)
+        coll = xc.FlukaCrystal(length=0.002, side='-', angle_rad=np.deg2rad(90), jaw=-0.01, tilt_rad=43e-6, material='Yttrium', bending_radius=65)
     with pytest.raises(ValueError, match="Need to provide either a line with a reference particle, or `particle_ref`."):
         input_file = xc.fluka.engine.generate_input_file(elements=coll, names='TestColl', clean=False)
     path_tmp = Path.cwd() / f'fluka_run_temp_test_single_{el_type}'
@@ -142,7 +142,7 @@ def test_fluka_input_line(ignore_crystals, register_cleanup):
         xc.fluka.engine.stop(clean=True)
     beam = 1
     path = Path(__file__).parent
-    env = xt.load(path / 'data' / f'sequence_lhc_run3_b{beam}.json')
+    env = xt.load(path / 'data' / f'sequence_lhc_run3_b{beam}.json.gz')
     line = env.lines[f'lhcb{beam}']
     colldb = xc.CollimatorDatabase.from_yaml(path / 'data' / f'colldb_lhc_run3_ir7.yaml', beam=beam,
                                              ignore_crystals=ignore_crystals)
@@ -258,7 +258,7 @@ def test_fluka_input_gap_above_100_sigma(register_cleanup):
         xc.fluka.engine.stop(clean=True)
     beam = 1
     path = Path(__file__).parent
-    env = xt.load(path / 'data' / f'sequence_lhc_run3_b{beam}.json')
+    env = xt.load(path / 'data' / f'sequence_lhc_run3_b{beam}.json.gz')
     line = env.lines[f'lhcb{beam}']
     colldb = xc.CollimatorDatabase.from_yaml(path / 'data' / 'colldb_lhc_run3_ir7.yaml', beam=beam,
                                              ignore_crystals=True)

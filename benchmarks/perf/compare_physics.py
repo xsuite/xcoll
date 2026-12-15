@@ -11,7 +11,7 @@ import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from .metrics import load_config, workload, observables, too_different
+from .metrics import load_config, workload, observables, too_different, workload_differences
 
 
 @dataclass(frozen=True)
@@ -35,8 +35,9 @@ def _name(entry):
 
 def compare_entry(old, new, config):
     name = _name(new)
-    if workload(old, config) != workload(new, config):
-        return Result(name, 'INCOMPATIBLE', 'Benchmark workload parameters differ')
+    differences = workload_differences(workload(old, config), workload(new, config), config)
+    if differences:
+        return Result(name, 'INCOMPATIBLE', 'Benchmark workload parameters differ', differences)
     a, b = observables(old, config), observables(new, config)
     if not a and not b:
         return Result(name, 'UNVERIFIED', 'No configured physical observables saved')

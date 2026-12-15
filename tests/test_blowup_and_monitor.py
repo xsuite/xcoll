@@ -190,9 +190,9 @@ def test_monitor_instance(cls):
 def test_blowup_install(beam, plane, aper, test_context):
     aperture = None
     if aper == 'auto':
-        env = xt.load(path / f'sequence_lhc_run3_b{beam}.json')
+        env = xt.load(path / f'sequence_lhc_run3_b{beam}.json.gz')
     else:
-        env = xt.load(path / f'sequence_lhc_run3_b{beam}_no_aper.json')
+        env = xt.load(path / f'sequence_lhc_run3_b{beam}_no_aper.json.gz')
         if aper == 'single':
             aperture = xt.LimitEllipse(a=0.01, b=0.01)
         elif aper == 'both':
@@ -217,7 +217,7 @@ def test_blowup_install(beam, plane, aper, test_context):
 @pytest.mark.parametrize("beam, plane", [[1,'H'], [1,'V'], [2,'H'], [2,'V']],
                          ids=["B1H", "B1V", "B2H", "B2V"])
 def test_blowup(beam, plane, test_context):
-    env = xt.load(path / f'sequence_lhc_run3_b{beam}_no_aper.json')
+    env = xt.load(path / f'sequence_lhc_run3_b{beam}_no_aper.json.gz')
     line = env[f'lhcb{beam}']
     pos = 'b5l4' if f'{beam}' == '1' and plane == 'H' else 'b5r4'
     pos = 'b5l4' if f'{beam}' == '2' and plane == 'V' else pos
@@ -267,7 +267,7 @@ def test_blowup(beam, plane, test_context):
 def test_monitor_reset(test_context):
     beam = 1
     plane = 'V'
-    env = xt.load(path / f'sequence_lhc_run3_b{beam}_no_aper.json')
+    env = xt.load(path / f'sequence_lhc_run3_b{beam}_no_aper.json.gz')
     line = env[f'lhcb{beam}']
     pos = 'b5l4' if f'{beam}' == '1' and plane == 'H' else 'b5r4'
     pos = 'b5l4' if f'{beam}' == '2' and plane == 'V' else pos

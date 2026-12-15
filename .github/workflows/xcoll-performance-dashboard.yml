@@ -19,6 +19,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      pull-requests: read
       pages: write
       id-token: write
     environment:
@@ -35,10 +36,12 @@ jobs:
           ref: benchmark-results
           path: benchmark-history
       - name: Generate dashboard
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           python -m benchmarks.perf.report benchmark-history/runs \
             --config benchmarks/metrics.toml --online \
-            --pr-runs benchmark-history/pr-runs -o _site/index.html
+            --pr-runs benchmark-history/pr-runs --fetch-pr-titles -o _site/index.html
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload the Pages site

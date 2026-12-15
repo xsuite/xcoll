@@ -116,9 +116,9 @@ def _generate_xcoll_header(element_dict):
             "geant4_id": np.array(el.geant4_id).tolist(),
             "length": np.array(el.length).tolist(),
             "material": np.array(el.material.geant4_name).tolist(),
-            "angle": np.array(el.angle).tolist(),
+            "angle": np.array(el.angle_deg).tolist(),
             "jaw": [np.array(el.jaw_L).tolist(), np.array(el.jaw_R).tolist()],
-            "tilt": np.array(el.tilt).tolist(),
+            "tilt": np.array(el.tilt_rad).tolist(),
         }
         if isinstance(el, Geant4CollimatorTip):
             vv["tip_material"] = np.array(el.tip_material.geant4_name).tolist()
