@@ -97,7 +97,7 @@ def process(record, *, previous=None, baseline_out=None, history_out=None, confi
     current = json.loads(Path(record).read_text(encoding='utf-8'))
     ci = current.get('ci') or {}
     daily = (ci.get('trigger') == 'schedule' and ci.get('source_branch') == 'main'
-             and ci.get('profile') in ('full', 'fluka', 'geant4'))
+             and ci.get('profile') in ('full', 'fluka', 'geant4', 'bdsim'))
     reference_profile = 'full' if ci.get('profile') == 'quick' else ci.get('profile')
     old = _read_baseline(previous)
     # Physics can be compared across machines; only a scheduled baseline writer

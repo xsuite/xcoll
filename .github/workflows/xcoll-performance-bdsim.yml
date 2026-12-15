@@ -1,0 +1,190 @@
+name: Xcoll performance (BDSIM)
+
+# BDSIM engine benchmarks (benchmarks/bench_bdsim.py). BDSIM is built by
+# .github/scripts/build-bdsim.sh (from source, until the xcoll link changes are
+# released), cached on the runner, and shared with xcoll-tests-bdsim.yml.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_history:
+        description: 'Publish results to permanent history and redeploy the dashboard'
+        type: boolean
+        default: false
+      compile_workers:
+        description: 'CERN prebuild: 0 = sequential, 2 = two compiler workers'
+        type: choice
+        options: ['0', '2']
+        default: '2'
+  schedule:
+    - cron: '27 10 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark_bdsim:
+    if: github.repository == 'xsuite/xcoll' && github.ref == 'refs/heads/main'
+    runs-on:
+      group: xcoll-benchmarks
+      labels: [self-hosted, linux, x64, xcoll-bench-cpu]
+    timeout-minutes: 240
+    concurrency:
+      group: xcoll-cern-benchmark-cpu
+      cancel-in-progress: false
+      queue: max
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
+      measured: ${{ steps.check_measurements.outputs.measured }}
+    env:
+      BDSIM_CACHE_ROOT: /home/xcollrunner/xcoll-bdsim-cache
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      BENCHMARK_TESTBED: cern-openstack-xcoll-bdsim-v1
+      BENCHMARK_PHYSICAL_HOST: cern-openstack-xcoll-vm-v1
+
+    steps:
+      - name: Check out trusted source
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Configure environment paths and remove stale benchmark state
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Jobs are mutually exclusive across all CERN benchmark workflows.
+          for dir in "$RUNNER_TEMP"/xcoll-perf-* "$RUNNER_TEMP"/xcoll-fluka-* \
+                     "$RUNNER_TEMP"/xcoll-geant4-* "$RUNNER_TEMP"/xcoll-bdsim-*; do
+            if [ -d "$dir" ]; then
+              echo "Removing stale benchmark state: $dir"
+              rm -rf -- "$dir"
+            fi
+          done
+          env_dir="$RUNNER_TEMP/xcoll-bdsim-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "BENCH_VENV=$env_dir" >> "$GITHUB_ENV"
+          echo "XCOLL_PATH=${env_dir}-state" >> "$GITHUB_ENV"
+
+      - name: Record tested revision
+        id: source
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Build BDSIM (or reuse the cached build)
+        shell: bash
+        run: .github/scripts/build-bdsim.sh
+
+      - name: Install Xsuite and benchmark dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$BDSIM_CACHE/activate.sh"
+          # A disposable virtual environment on top of the cached BDSIM conda
+          # environment, such that the cache is not modified
+          python -m venv --system-site-packages "$BENCH_VENV"
+          source "$BENCH_VENV/bin/activate"
+          python -m pip install --upgrade pip
+          python -m pip install --upgrade xsuite
+          python -m pip install -e '.[benchmarks]' cython rpyc
+          rm -rf benchmarks/results
+
+      - name: Compile non-TPSA Xsuite serial kernels
+        shell: bash
+        env:
+          COMPILE_WORKERS: ${{ github.event_name == 'schedule' && '0' || inputs.compile_workers || '2' }}
+        run: |
+          set -euo pipefail
+          source "$BDSIM_CACHE/activate.sh"
+          source "$BENCH_VENV/bin/activate"
+          python -m benchmarks.perf.prebuild_cpu --skip-tpsa --skip-synrad --n-threads "$COMPILE_WORKERS"
+
+      - name: Check the BDSIM link and record its version
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$BDSIM_CACHE/activate.sh"
+          source "$BENCH_VENV/bin/activate"
+          geant4-config --version
+          python -m benchmarks.perf.setup_external bdsim
+          # The BDSIM version alone does not identify a develop build: add the commit
+          version="$(bdsim --version | tail -n 1 | tr -d '\r')"
+          # BDSIM_COMMIT is set by activate.sh
+          echo "BENCHMARK_BDSIM_VERSION=${version} (${BDSIM_COMMIT:0:12})" >> "$GITHUB_ENV"
+
+      - name: Record resolved dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$BDSIM_CACHE/activate.sh"
+          source "$BENCH_VENV/bin/activate"
+          python --version > benchmark-dependencies.txt
+          python -m pip freeze >> benchmark-dependencies.txt
+          python -m benchmarks.perf.dependencies >> benchmark-dependencies.txt
+          micromamba env export --prefix "$BDSIM_CACHE/env" --explicit > benchmark-conda-spec.txt
+
+      - name: Benchmark BDSIM
+        working-directory: benchmarks
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$BDSIM_CACHE/activate.sh"
+          source "$BENCH_VENV/bin/activate"
+          python -m pytest -m bdsim
+
+      - name: Check for executed benchmark measurements
+        id: check_measurements
+        shell: bash
+        run: |
+          "$BENCH_VENV/bin/python" - <<'PYCODE' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+          has_data = False
+          for path in Path('benchmarks/results').rglob('*.json'):
+              try:
+                  data = json.loads(path.read_text(encoding='utf-8'))
+              except (OSError, ValueError):
+                  continue
+              has_data |= bool(data.get('benchmarks'))
+          print('measured=' + ('true' if has_data else 'false'))
+          PYCODE
+          if [ "$(find benchmarks/results -name '*.json' -print -quit 2>/dev/null)" = '' ]; then
+            echo 'No benchmark output: all optional cases may have been skipped.'
+          fi
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcoll-external-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            benchmarks/results/
+            benchmark-dependencies.txt
+            benchmark-conda-spec.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Remove disposable environment
+        if: always()
+        shell: bash
+        run: |
+          if [ -n "${BENCH_VENV:-}" ]; then rm -rf -- "$BENCH_VENV"; fi
+          if [ -n "${XCOLL_PATH:-}" ]; then rm -rf -- "$XCOLL_PATH"; fi
+          find benchmarks -maxdepth 1 -type d -name 'bdsim_run_*' -exec rm -rf -- {} +
+
+  publish:
+    needs: benchmark_bdsim
+    if: >-
+      (github.event_name == 'schedule' || inputs.publish_history == true) &&
+      needs.benchmark_bdsim.result == 'success' && needs.benchmark_bdsim.outputs.measured == 'true'
+    uses: ./.github/workflows/xcoll-performance-publish.yml
+    with:
+      artifact: xcoll-external-${{ github.run_id }}-${{ github.run_attempt }}
+      sha: ${{ needs.benchmark_bdsim.outputs.sha }}
+      profile: bdsim
+      branch: main
+    permissions:
+      contents: write
+      actions: read
+      pages: write
+      id-token: write

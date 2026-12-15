@@ -6,6 +6,7 @@ The build occurs inside the disposable benchmark Conda environment.
 Run from the repository root:
     python -m benchmarks.perf.setup_external fluka
     python -m benchmarks.perf.setup_external geant4
+    python -m benchmarks.perf.setup_external bdsim
 """
 
 from __future__ import annotations
@@ -59,11 +60,30 @@ def setup_geant4():
     print("Geant4/BDSIM interface compiled for the active Python environment")
 
 
+def setup_bdsim():
+    import xcoll as xc
+
+    # The BDSIM engine needs no compilation: it uses the python bindings of BDSIM
+    # directly. Check that they are there, and that the link is recent enough.
+    import shutil
+
+    for executable in ("geant4-config", "bdsim"):
+        if shutil.which(executable) is None:
+            raise RuntimeError(f"{executable} not on PATH in activated environment")
+    interface = xc.bdsim.interface
+    if not interface.ready:
+        raise RuntimeError("BDSIM environment not ready")
+    if not interface.compiled:
+        raise RuntimeError("BDSIM python bindings (BDSLinkTrackerInterface) not found")
+    interface.assert_link_api_version()
+    print(f"BDSIM link API version {interface.link_api_version} in the active Python environment")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("engine", choices=["fluka", "geant4"])
+    parser.add_argument("engine", choices=["fluka", "geant4", "bdsim"])
     args = parser.parse_args(argv)
-    {"fluka": setup_fluka, "geant4": setup_geant4}[args.engine]()
+    {"fluka": setup_fluka, "geant4": setup_geant4, "bdsim": setup_bdsim}[args.engine]()
 
 
 if __name__ == "__main__":
