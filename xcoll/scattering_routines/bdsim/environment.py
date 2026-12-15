@@ -15,6 +15,10 @@ except (ImportError, ModuleNotFoundError):
     from ...xaux import FsPath
 
 
+# Minimum BDSLinkTrackerInterface.XcollLinkAPIVersion this version of xcoll works with
+REQUIRED_LINK_API_VERSION = 1
+
+
 class BdsimInterface(BaseInterface):
     _read_only_paths = {'bdsim': 0, 'geant4': 0}
 
@@ -93,13 +97,22 @@ class BdsimInterface(BaseInterface):
             raise RuntimeError(f"Failed to run 'bdsim --version'!\nError given is:\n{stderr}")
         return cmd.stdout.decode('UTF-8').strip()
 
-    def bdsim_older_than(self, bdsim_version=None, compare_version='1.7.7.develop'):
-        if bdsim_version is None:
-            bdsim_version = self.get_bdsim_version()
-        n_ver = sum([10**(3*(2-i))*int(j) for i, j in enumerate(bdsim_version.strip().split('.')[:3])])
-        if 'develop' in bdsim_version:
-            n_ver += 0.5
-        n_ver_cmp = sum([10**(3*(2-i))*int(j) for i, j in enumerate(compare_version.strip().split('.')[:3])])
-        if 'develop' in compare_version:
-            n_ver_cmp += 0.5
-        return n_ver < n_ver_cmp
+    @property
+    def link_api_version(self):
+        """Version of the xcoll API of the BDSIM link (0 if the link predates it)."""
+        import bdsim
+        return int(getattr(bdsim.BDSLinkTrackerInterface, 'XcollLinkAPIVersion', 0))
+
+    def assert_link_api_version(self):
+        # The BDSIM version alone is not enough: develop builds all carry the same version
+        found = self.link_api_version
+        if found < REQUIRED_LINK_API_VERSION:
+            try:
+                bdsim_version = self.get_bdsim_version()
+            except RuntimeError:
+                bdsim_version = 'unknown'
+            raise RuntimeError(f"The BDSIM link is too old for this version of xcoll: found "
+                    f"link API version {found} (BDSIM {bdsim_version}), but at least version "
+                    f"{REQUIRED_LINK_API_VERSION} is needed. Please update BDSIM to a version "
+                    f"that includes the xcoll link changes (the xcoll-link-upstream branch, "
+                    f"until it is released), and rebuild it.")

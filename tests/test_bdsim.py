@@ -33,6 +33,29 @@ def _stop_if_running():
 # =========================================================================== #
 
 @pytest.mark.bdsim
+@pytest.mark.parametrize('old_version', [None, 0], ids=['no_attribute', 'version_0'])
+def test_link_api_version(monkeypatch, old_version):
+    # A BDSIM build without the link changes xcoll relies on is refused at start,
+    # before anything is started. The BDSIM version itself can't tell this for develop builds.
+    import bdsim
+    from xcoll.scattering_routines.bdsim.environment import REQUIRED_LINK_API_VERSION
+    _stop_if_running()
+    assert xc.bdsim.interface.link_api_version >= REQUIRED_LINK_API_VERSION
+
+    if old_version is None:   # a link from before the API version existed
+        monkeypatch.delattr(bdsim.BDSLinkTrackerInterface, 'XcollLinkAPIVersion')
+    else:
+        monkeypatch.setattr(bdsim.BDSLinkTrackerInterface, 'XcollLinkAPIVersion', old_version)
+    assert xc.bdsim.interface.link_api_version == (old_version or 0)
+
+    coll = xc.BdsimCollimator(length=0.6, jaw=0.001, material='Ti')
+    xc.bdsim.engine.particle_ref = particle_ref
+    with pytest.raises(RuntimeError, match='BDSIM link is too old'):
+        xc.bdsim.engine.start(elements=coll, seed=1993)
+    assert not xc.bdsim.engine.is_running()
+
+
+@pytest.mark.bdsim
 @needs_rpyc
 def test_reload_bdsim():
     # With re-entry protection (rpyc), every start runs BDSIM in a new process,

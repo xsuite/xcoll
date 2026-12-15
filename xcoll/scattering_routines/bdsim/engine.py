@@ -150,6 +150,10 @@ class BdsimEngine(BaseEngine):
         return input_file, kwargs
 
     def _start_engine(self, **kwargs):
+        # Refuse a BDSIM build without the link changes xcoll relies on (checked in this
+        # process, before anything is started; the rpyc server uses the same environment)
+        self.interface.assert_link_api_version()
+
         # --- create the BDSIM link interface ---
         # Reference kinetic energy, in CLHEP internal units (MeV): eV -> MeV
         Ekin = (self.particle_ref.energy0[0] - self.particle_ref.mass0) * 1.e-6
