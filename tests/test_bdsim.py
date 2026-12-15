@@ -192,6 +192,49 @@ def test_black_absorbers():
     xc.bdsim.engine.stop(clean=True)
 
 
+@pytest.mark.bdsim
+@needs_rpyc
+def test_no_energy_change_without_loss():
+    # Regression test: a secondary created by Geant4 can have a mass that differs
+    # from the PDG mass by numerical noise (~1e-10 relative). When such a particle
+    # passes another element without losing energy, BDSIM returns the PDG mass, while
+    # Xcoll restores the incoming delta. As delta is normalised to the particle mass,
+    # the mass must be restored as well, otherwise the energy changes by E*dm/m.
+    n_part = 1000
+    _stop_if_running()
+    coll = xc.BdsimCollimator(length=0.6, angle=0, jaw=0.001, material='MG6403Fc')
+    xc.bdsim.engine.particle_ref = particle_ref
+    xc.bdsim.engine.start(elements=coll, seed=4567, verbose=False)
+    ref = xc.bdsim.engine.particle_ref
+
+    # Protons that miss the jaws, with lower energies (as secondaries) and noisy masses
+    mass_ratio = 1 + np.random.uniform(-2e-10, 2e-10, n_part)
+    part_init = xt.Particles(x=np.random.uniform(-5e-4, 5e-4, n_part),
+                             y=np.random.uniform(-5e-4, 5e-4, n_part),
+                             delta=np.random.uniform(-0.85, 0, n_part),  # above the 10% energy cut
+                             mass_ratio=mass_ratio, chi=1/mass_ratio,
+                             pdg_id=2212, p0c=ref.p0c[0], mass0=ref.mass0,
+                             q0=ref.q0, _capacity=2*n_part)
+    part_init.state[n_part//2:n_part] = xc.constants.SECONDARY_PARTICLE
+    part = part_init.copy()
+    coll.track(part)
+    xc.bdsim.engine.stop(clean=True)
+
+    part.sort(interleave_lost_particles=True)
+    mask = slice(0, n_part)
+    assert np.array_equal(part.particle_id[mask], part_init.particle_id[mask])
+    assert np.array_equal(part.state[mask], part_init.state[mask])
+    assert np.all(part.state[n_part:] < -99999)    # no secondaries
+    # Nothing may change: the mass exactly, the energy only by round-off (the
+    # bug gave relative energy changes of ~1e-10, i.e. E*dm/m)
+    assert np.array_equal(part.chi[mask], part_init.chi[mask])
+    assert np.array_equal(part.charge_ratio[mask], part_init.charge_ratio[mask])
+    assert np.allclose(part.delta[mask], part_init.delta[mask], atol=1e-15, rtol=0)
+    assert np.allclose(part.energy[mask], part_init.energy[mask], atol=0, rtol=1e-14)
+    assert coll._acc_ionisation_loss == 0
+    assert coll._acc_ionisation_loss_sec == 0
+
+
 # =========================================================================== #
 # Ions                                                                        #
 # =========================================================================== #
