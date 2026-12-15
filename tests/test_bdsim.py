@@ -461,15 +461,21 @@ def test_install_and_track_routes():
     mask = (ref.particle_id >= 0) & (ref.particle_id < n_part) & (ref.state != LAST_INVALID_STATE)
     ref_state[ref.particle_id[mask]] = ref.state[mask]
     assert np.all((raw_state == 1) == (ref_state > 0))
-    assert np.all((raw_state == -333) == (ref_state == xc.headers.particle_states.LOST_ON_MATERIAL))
+    # A lost primary that deposited less than its rest mass becomes a virtual particle
+    states = xc.headers.particle_states
+    assert np.all((raw_state == -333) == np.isin(ref_state, [states.LOST_ON_MATERIAL,
+                                                             states.VIRTUAL_ENERGY]))
     ref_x = np.full(n_part, np.nan)
     mask &= ref.state > 0
     ref_x[ref.particle_id[mask]] = ref.x[mask]
     raw_x = raw['x'][:n_part] - coll.length_back*raw['px'][:n_part]/(1 + raw['delta'][:n_part])
     assert np.allclose(raw_x[raw_state == 1], ref_x[raw_state == 1], atol=1e-12, rtol=0)
     # New particles are written into free slots, and only get an ID in track_core
+    # (only the particle types requested in the physics settings are kept)
     new_slots = (raw['state'] != LAST_INVALID_STATE) & (part.state == LAST_INVALID_STATE)
-    assert new_slots.sum() == (ref.particle_id >= n_part).sum()
+    returned = xc.bdsim.engine._physics_settings.mask_particle_return_types(
+                    raw['pdg_id'][new_slots], raw['charge_ratio'][new_slots]*part.q0)
+    assert returned.sum() == (ref.particle_id >= n_part).sum()
 
 
 # =========================================================================== #

@@ -22,13 +22,15 @@ def is_old_bdsim():
 
 engine_params = [
     pytest.param("fluka", marks=pytest.mark.fluka),
-    pytest.param("geant4", marks=pytest.mark.geant4)
+    pytest.param("geant4", marks=pytest.mark.geant4),
+    pytest.param("bdsim", marks=pytest.mark.bdsim)
 ]
 
 all_engine_params = [
     pytest.param("everest", marks=pytest.mark.everest),
     pytest.param("fluka", marks=pytest.mark.fluka),
-    pytest.param("geant4", marks=pytest.mark.geant4)
+    pytest.param("geant4", marks=pytest.mark.geant4),
+    pytest.param("bdsim", marks=pytest.mark.bdsim)
 ]
 
 def check_skip(engine):
