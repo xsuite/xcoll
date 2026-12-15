@@ -31,9 +31,12 @@ np.random.seed(42)
 # Settings
 # ============================================================================
 
-#p_ref = xt.Particles(pdg_id=2212, p0c=6.8e12)
+p_ref = xt.Particles(pdg_id=2212, p0c=6.8e12)
 p_ref = xt.Particles('Pb208', p0c=6.8e12*82)
-num_part      = 3000 #500_000
+if p_ref.pdg_id[0] == 2212:
+      num_part = 50_000
+else:
+      num_part = 3000
 chunk_size    = 50_000       # particles per call to BDSIM (progress and memory)
 spread        = 1e-6         # m, beam size in x and y
 theta_min     = -20e-6       # rad, incoming vertical angle range
