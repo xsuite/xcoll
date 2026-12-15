@@ -7,13 +7,26 @@ import json
 import time
 from math import degrees, radians
 from warnings import warn
+from functools import wraps
 
 import xobjects as xo
 
 from .environment import format_fluka_float
 from ...beam_elements.base import BaseCollimator
 from ...materials import Material
+from ..._config import _atomic_copy, _atomic_json_dump
 from ...xaux import FsPath
+
+
+def _fedb_write(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        if self._is_null or self.is_generic():
+            return method(self, *args, **kwargs)
+        import xcoll as xc
+        with xc.fluka.interface._locked_fedb(write=True):
+            return method(self, *args, **kwargs)
+    return wrapped
 
 
 class FlukaPrototype:
@@ -166,6 +179,7 @@ class FlukaPrototype:
             return False
         return self.fedb_series.lower() == 'generic'
 
+    @_fedb_write
     def delete(self, **kwargs):
         import xcoll as xc
         if self._is_null:
@@ -178,6 +192,8 @@ class FlukaPrototype:
                 self.file.unlink()
             except FileNotFoundError:
                 pass
+        if self.is_generic():
+            return
         fedb = xc.fluka.interface.fedb
         meta = fedb / "metadata" / f'{self.fedb_series}_{self.fedb_tag}.inp.json'
         if meta.exists() or meta.is_symlink():
@@ -307,12 +323,14 @@ class FlukaPrototype:
         path = FsPath(path)
         if not path.exists():
             raise FileNotFoundError(f"File {path} does not exist!")
-        fedb = xc.fluka.interface.fedb
-        target = fedb / "prototypes" / f"{self.fedb_series}_{self.fedb_tag}.inp"
-        if path != target:
-            path.copy_to(target, method='mount')
-        with open(fedb / "metadata" / f'{self.fedb_series}_{self.fedb_tag}.inp.json', 'w') as fid:
-            json.dump(self.to_dict(), fid, indent=4, cls=xo.JEncoder)
+        interface = xc.fluka.interface
+        with interface._locked_fedb(write=True):
+            fedb = interface.fedb
+            target = fedb / "prototypes" / f"{self.fedb_series}_{self.fedb_tag}.inp"
+            if path != target:
+                _atomic_copy(path, target)
+            meta = fedb / "metadata" / f'{self.fedb_series}_{self.fedb_tag}.inp.json'
+            _atomic_json_dump(self.to_dict(), meta, indent=4, cls=xo.JEncoder)
 
     def populate_into_temp_fedb(self, fedb):
         fedb = FsPath(fedb).resolve()
@@ -655,6 +673,7 @@ class FlukaPrototype:
 
 class FlukaAssembly(FlukaPrototype):
 
+    @_fedb_write
     def delete(self, _ignore_files=False, **kwargs):
         import xcoll as xc
         if self._is_null:
@@ -683,6 +702,8 @@ class FlukaAssembly(FlukaPrototype):
                 self.file.unlink()
             except FileNotFoundError:
                 pass
+        if self.is_generic():
+            return
         fedb = xc.fluka.interface.fedb
         meta = fedb / "metadata" / f'{self.fedb_series}_{self.fedb_tag}.lbp.json'
         if meta.exists() or meta.is_symlink():
@@ -714,18 +735,20 @@ class FlukaAssembly(FlukaPrototype):
         path = FsPath(path)
         if not path.exists():
             raise FileNotFoundError(f"File {path} does not exist!")
-        fedb = xc.fluka.interface.fedb
-        target = fedb / "assemblies" / f"{self.fedb_series}_{self.fedb_tag}.lbp"
-        if path != target:
-            path.copy_to(target, method='mount')
-        with open(fedb / "metadata" / f'{self.fedb_series}_{self.fedb_tag}.lbp.json', 'w') as fid:
+        interface = xc.fluka.interface
+        with interface._locked_fedb(write=True):
+            fedb = interface.fedb
+            target = fedb / "assemblies" / f"{self.fedb_series}_{self.fedb_tag}.lbp"
+            if path != target:
+                _atomic_copy(path, target)
             dct = self.to_dict()
             # Remove fluka_name for previously auto-generated material,
             # such that the material code can be re-generated
             if 'material' in dct and dct['material'] is not None and 'fluka_name' in dct['material'] \
             and dct['material']['fluka_name'] is not None and dct['material']['fluka_name'].startswith('XCOLL'):
                 dct['material'].pop('fluka_name')
-            json.dump(dct, fid, indent=4, cls=xo.JEncoder)
+            meta = fedb / "metadata" / f'{self.fedb_series}_{self.fedb_tag}.lbp.json'
+            _atomic_json_dump(dct, meta, indent=4, cls=xo.JEncoder)
 
     def populate_into_temp_fedb(self, fedb):
         fedb = FsPath(fedb).resolve()
