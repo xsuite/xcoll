@@ -11,6 +11,7 @@ from subprocess import run, PIPE
 from tempfile import TemporaryDirectory
 
 from ...package_env import BaseInterface
+from ..._config import _atomic_copy
 from ...general import _pkg_root
 from ...xaux import FsPath, track_construction, temporary_cwd
 
@@ -112,14 +113,8 @@ class FlukaInterface(BaseInterface):
                                 + "\n".join([f.as_posix() for f in flukaio_lib]))
                 flukaio_lib = flukaio_lib[0]
             flukaio_lib = FsPath(flukaio_lib).resolve()
-            if not flukaio_lib.exists():
+            if not flukaio_lib.is_file():
                 raise FileNotFoundError(f"Could not find FlukaIO library {flukaio_lib}!")
-
-            # Install the FlukaIO library so the xobjects FLUKA kernel can link -lflukaio
-            libname = flukaio_lib.name.replace('64', '').lower()
-            flukaio_lib.copy_to(self.lib_dir / libname, method='mount')
-            if verbose:
-                print(f"Installed FlukaIO archive in {self.lib_dir / libname}.")
 
             # Copy the FORTRAN source files to the temporary directory and compile it
             dest = (self.temp_dir / 'FORTRAN_src').resolve()
@@ -165,9 +160,13 @@ class FlukaInterface(BaseInterface):
                 raise RuntimeError(f"Failed pyFLUKA compilation! No shared library"
                                 f" found in {dest / 'build'}!")
             so = so[0]
-            so.move_to(self.lib_dir / so.name)
+            # Publish only complete files, and only after the build succeeds.
+            _atomic_copy(so, self.lib_dir / so.name)
+            _atomic_copy(flukaio_lib, self.lib_dir / 'libflukaio.a')
+            sys.path_importer_cache.pop(self.lib_dir.as_posix(), None)
             if verbose:
                 print(f"Created pyFLUKA shared library in {self.lib_dir / so.name}.")
+                print(f"Installed FlukaIO archive in {self.lib_dir / 'libflukaio.a'}.")
             # Clean up the temporary directory
             self.temp_dir = None
 
