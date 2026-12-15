@@ -156,6 +156,10 @@ def test_deep_physics_check(engine, log_impacts, mark_scattered_particles, runni
         xc_engine = xc.fluka.engine
     elif engine == 'geant4':
         xc_engine = xc.geant4.engine
+    elif engine == 'bdsim':
+        if log_impacts:
+            pytest.skip("The BDSIM engine does not log impacts yet")
+        xc_engine = xc.bdsim.engine
     if xc_engine.is_running():
         xc_engine.stop(clean=True)
 
@@ -172,6 +176,10 @@ def test_deep_physics_check(engine, log_impacts, mark_scattered_particles, runni
         coll_has_flanges = False
         coll1 = xc.Geant4Collimator(length=0.6, angle_rad=0,   jaw=0.001,  material='MG6403Fc')
         coll2 = xc.Geant4Collimator(length=0.6, angle_rad=np.deg2rad(123), jaw=0.0005, material='MG6403Fc')
+    elif engine == 'bdsim':
+        coll_has_flanges = False
+        coll1 = xc.BdsimCollimator(length=0.6, angle_rad=0,   jaw=0.001,  material='MG6403Fc')
+        coll2 = xc.BdsimCollimator(length=0.6, angle_rad=np.deg2rad(123), jaw=0.0005, material='MG6403Fc')
     if mark_scattered_particles:
         coll1.mark_scattered_particles = True
         coll2.mark_scattered_particles = True
@@ -254,7 +262,11 @@ def test_deep_physics_check(engine, log_impacts, mark_scattered_particles, runni
     if xcc.VIRTUAL_ENERGY_SEC not in part_mid.state:
         raise ValueError("No secondary virtual energy particles created. Choose a different seed.")
     if xcc.MASSLESS_OR_NEUTRAL not in part_mid.state:
-        if is_old_bdsim():
+        if engine == 'bdsim':
+            # The BDSIM link does not return neutral particles (yet), so they
+            # are never flagged as MASSLESS_OR_NEUTRAL.
+            pass
+        elif is_old_bdsim():
             warn("No massless or neutral particles created.")
         else:
             raise ValueError("No massless or neutral particles created. Choose a different seed.")
@@ -524,6 +536,8 @@ def _create_masked_particles(num_part, capacity, engine, coll_has_flanges):
         xc_engine = xc.fluka.engine
     elif engine == 'geant4':
         xc_engine = xc.geant4.engine
+    elif engine == 'bdsim':
+        xc_engine = xc.bdsim.engine
     num_steps_miss = 2   # *2 for primary/secondary
     if coll_has_flanges:
         num_steps_hitbox_but_miss = 2   # *2 for primary/secondary
@@ -563,7 +577,9 @@ def _create_masked_particles(num_part, capacity, engine, coll_has_flanges):
     ])
 
     # Coordinates
-    init_file = Path(f'data/{engine}_part_init.json.gz')
+    # BDSIM uses the same setup as Geant4 (no flanges), so it shares its input distribution
+    init_engine = 'geant4' if engine == 'bdsim' else engine
+    init_file = Path(f'data/{init_engine}_part_init.json.gz')
     if init_file.exists():
         part = xt.Particles.from_dict(xc.json.json_load(init_file))
 
