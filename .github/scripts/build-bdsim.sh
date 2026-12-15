@@ -6,8 +6,8 @@
 # (xcoll-tests-bdsim.yml and xcoll-performance-bdsim.yml), but it works the same
 # locally:
 #
-#     BDSIM_CACHE_ROOT=$HOME/bdsim-xcoll .github/scripts/build-bdsim.sh
-#     source $HOME/bdsim-xcoll/<key>/activate.sh     # the exact path is printed
+#     .github/scripts/build-bdsim.sh
+#     source ~/.cache/xcoll-bdsim/<key>/activate.sh  # the exact path is printed
 #
 # activate.sh activates the conda environment and sets up BDSIM (PATH, libraries,
 # python bindings); then install xsuite, xcoll, and rpyc with pip (preferably in a
@@ -20,7 +20,8 @@
 #     instead (as in xcoll-performance-geant4.yml), and remove this script.
 #
 # Environment:
-#   BDSIM_CACHE_ROOT  Folder for the build (required). Only the build that is needed
+#   BDSIM_CACHE_ROOT  Folder for the build (default: ~/.cache/xcoll-bdsim, or
+#                     $XDG_CACHE_HOME/xcoll-bdsim). Only the build that is needed
 #                     now is kept: other builds made by this script in this folder
 #                     are removed (nothing else is touched).
 #   BDSIM_REPO        BDSIM git repository (default: the fork with the link changes)
@@ -31,7 +32,7 @@
 
 set -euo pipefail
 
-: "${BDSIM_CACHE_ROOT:?Set BDSIM_CACHE_ROOT to the folder for the BDSIM build}"
+BDSIM_CACHE_ROOT="${BDSIM_CACHE_ROOT:-${XDG_CACHE_HOME:-$HOME/.cache}/xcoll-bdsim}"
 # Branch xcoll-link-upstream, with XcollLinkAPIVersion = 1
 BDSIM_REPO="${BDSIM_REPO:-https://github.com/bjlindst/bdsim.git}"
 BDSIM_REF="${BDSIM_REF:-f4dfbcf33bdbfe4945adb837f71a5d42dd17fcf2}"
