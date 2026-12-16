@@ -121,7 +121,11 @@ class EosPath(FsPath, Path):
         with self.__class__._in_constructor(_force=True):
             path = Path(self).expanduser()
             parent = _non_strict_resolve(path.parent)
-        parts = (parent / path.name).relative_to(_eos_path).parts
+        # '..' is navigation, not a final symlink to preserve. Resolve it
+        # after the parent (which may itself be a symlink). EOS server paths
+        # must not contain an unresolved parent component.
+        canonical = parent.parent if path.name == '..' else parent / path.name
+        parts = canonical.relative_to(_eos_path).parts
         if not parts:
             raise ValueError("Malformed EosPath.")
         instance_parts = parts[0].split('-')

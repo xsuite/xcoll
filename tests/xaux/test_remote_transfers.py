@@ -177,6 +177,7 @@ def fake_eos_mount(tmp_path, monkeypatch, request):
         if name.startswith('root://'):
             name = '/' + name.split('//', 2)[2].lstrip('/')
         if name.startswith('/eos/'):
+            assert '..' not in Path(name).parts, name
             return server_root / name.removeprefix('/eos/')
         return Path(name)
 
@@ -247,6 +248,33 @@ def test_recursive_fast_paths(tmp_path, monkeypatch, fake_eos_mount,
         assert '-r' in calls[0]
     else:
         assert all('-r' not in cmd for cmd in calls)
+
+
+@pytest.mark.parametrize('method', ['xrdcp', 'eoscmd'])
+def test_move_eos_directory_to_grandparent(tmp_path, fake_eos_mount, method):
+    remote, calls = fake_eos_mount
+    alias = FsPath(tmp_path / 'eos_link')
+    alias.symlink_to(remote)
+    source = alias / 'container' / 'tree'
+    Path(source).mkdir(parents=True)
+    (Path(source) / 'data').write_text('data')
+    destination = source / '../..'
+    assert destination.eos_path == remote.eos_path
+    source.move_to(destination, method=method)
+    assert not Path(source).exists()
+    assert (Path(remote) / 'tree' / 'data').read_text() == 'data'
+    assert len(calls) == 1
+
+
+def test_eos_dotdot_preserves_final_symlink(fake_eos_mount):
+    remote, _ = fake_eos_mount
+    directory = Path(remote) / 'directory'
+    directory.mkdir()
+    (directory / 'child').mkdir()
+    link = directory / 'link'
+    link.symlink_to(directory / 'child')
+    assert FsPath(link).eos_path == remote.eos_path + '/directory/link'
+    assert FsPath(link / '..').eos_path == remote.eos_path + '/directory'
 
 
 def test_modern_eos_recursive_upload(tmp_path, monkeypatch, fake_eos_mount):
@@ -484,14 +512,25 @@ def test_read_only_eos_refresh_on_cache_mismatch(tmp_path, fake_eos_mount, monke
     target = remote / 'target'
     refreshes = []
 
-    def getxattr(parent, attr):
-        assert Path(parent) == Path(remote)
-        assert attr == 'eos.ttime'
+    native_getxattr = getattr(os, 'getxattr', None)
+
+    def getxattr(path, attr, **kwargs):
+        # shutil.copy2 also calls os.getxattr on Linux (e.g. SELinux labels).
+        # Intercept only the simulated EOS refresh, not ordinary attributes.
+        if attr != 'eos.ttime' or Path(path) != Path(remote):
+            if native_getxattr is None:
+                raise OSError('Extended attributes are not supported.')
+            return native_getxattr(path, attr, **kwargs)
         refreshes.append(attr)
         # Simulate a FUSE metadata refresh making the new server file visible.
-        shutil.copy2(tmp_path / 'eos-server/user/target', Path(target))
+        shutil.copyfile(tmp_path / 'eos-server/user/target', Path(target))
         return b'123.0'
 
+    if hasattr(os, 'setxattr'):
+        try:
+            os.setxattr(source, 'user.xcoll_test', b'test')
+        except OSError:
+            pass  # The local test filesystem may not support xattrs.
     monkeypatch.setattr(os, 'getxattr', getxattr, raising=False)
     cp(source, target, method='xrdcp')
     assert Path(target).read_text() == 'new data'
