@@ -71,7 +71,7 @@ class AfsPath(FsPath, Path):
         parts = (parent / self.name).relative_to(_afs_path).parts
         if not parts:
             raise ValueError("Malformed AfsPath.")
-        self.afs_cell = parts[0] if len(parts) == 1 else parts[0].upper()
+        self.afs_cell = parts[0].upper() if len(parts) == 1 else parts[0].upper()
 
     # Overwrite Path methods
     # ======================
