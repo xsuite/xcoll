@@ -24,26 +24,19 @@ path_in = Path(__file__).parent
 
 
 # Load from json
-env = xt.load(path_in / 'machines' / f'lhc_run3_b{beam}_no_aper.json')
+env = xt.load(path_in / 'machines' / f'lhc_run3_b{beam}_no_aper.json.gz')
 line = env[f'lhcb{beam}']
 
 
 # Install primary collimators
-<<<<<<< HEAD
-TCPH = xc.EverestCollimator(length=0.6, gap=5, emittance=3.5e-6,
+TCPH = xc.EverestCollimator(length=0.6, gap=5, nemitt_x=3.5e-6, nemitt_y=3.5e-6,
                             material=xc.materials.MolybdenumGraphite)
-TCPV = xc.EverestCollimator(length=0.6, gap=5, angle=90, emittance=3.5e-6,
+TCPV = xc.EverestCollimator(length=0.6, gap=5, angle_deg=90, nemitt_x=3.5e-6, nemitt_y=3.5e-6,
                             material=xc.materials.MolybdenumGraphite)
-TCPS = xc.EverestCollimator(length=0.6, gap=5, angle=127.5, emittance=3.5e-6,
-                            material=xc.materials.CarbonFibreCarbon)
+TCPS = xc.EverestCollimator(length=0.6, gap=5, angle_deg=127.5, nemitt_x=3.5e-6, nemitt_y=3.5e-6,
+                            material=xc.materials.CarbonFibreComposite)
 line.xcoll.collimators.install(['tcp.c6l7.b1', 'tcp.d6l7.b1', 'tcp.b6l7.b1'],
                                [TCPH, TCPV, TCPS], need_apertures=False)
-=======
-TCPH = xc.EverestCollimator(length=0.6, gap=5, material=xc.materials.MolybdenumGraphite, emittance=3.5e-6)
-TCPV = xc.EverestCollimator(length=0.6, gap=5, material=xc.materials.MolybdenumGraphite, angle=90, emittance=3.5e-6)
-TCPS = xc.EverestCollimator(length=0.6, gap=5, material=xc.materials.CarbonFibreComposite, angle=127.5, emittance=3.5e-6)
-line.xcoll.collimators.install(['tcp.c6l7.b1', 'tcp.d6l7.b1', 'tcp.b6l7.b1'], [TCPH, TCPV, TCPS], need_apertures=False)
->>>>>>> release/v0.13.0
 
 
 # Aperture model check
@@ -117,7 +110,7 @@ plt.show()
 # We only track one turn, because otherwise betatron
 # oscillations would make the cut profile symmetric anyway.
 
-line['tcp.c6l7.b1'].angle = 15
+line['tcp.c6l7.b1'].angle_deg = 15
 line.xcoll.collimators.open()
 line['tcp.c6l7.b1'].gap = [4, -7]
 

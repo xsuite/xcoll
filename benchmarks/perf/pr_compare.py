@@ -11,6 +11,7 @@ import math
 from pathlib import Path
 
 from .compare_physics import compare_entry
+from .invalid_measurements import invalid_measurement
 from .metrics import load_config, workload
 from .rolling_physics import _read_baseline
 
@@ -49,14 +50,25 @@ def compare(base, candidate, scheduled=None, *, config=None):
     rows = []
     for name in sorted(left.keys() | right.keys()):
         a, b = left.get(name), right.get(name)
-        at, bt = _time(a), _time(b)
-        comparable = a is not None and b is not None and workload(a, config) == workload(b, config)
-        delta = 100 * (bt / at - 1) if comparable and at is not None and bt is not None else None
+        at = None if a is not None and invalid_measurement(a, config) else _time(a)
+        bt = None if b is not None and invalid_measurement(b, config) else _time(b)
+        # The paired workflow already guarantees the same runner. Retain the
+        # measured ratio even when it is not a like-for-like workload.
+        delta = 100 * (bt / at - 1) if at is not None and bt is not None else None
         pair = compare_entry(a, b, config) if a is not None and b is not None else None
         daily = compare_entry(previous[name], b, config) if b is not None and name in previous else None
+        if a is None:
+            status = 'New in PR'
+        elif b is None:
+            status = 'Missing in PR'
+        elif delta is None:
+            status = 'Invalid timing'
+        elif pair.status == 'INCOMPATIBLE':
+            status = 'Incompatible workload'
+        else:
+            status = 'Comparable'
         rows.append({'name': name, 'base': at, 'candidate': bt, 'delta': delta,
-                     'pair': pair, 'scheduled': daily,
-                     'timing_status': 'Comparable' if comparable else ('New in PR' if a is None else 'Missing in PR' if b is None else 'Incompatible workload')})
+                     'pair': pair, 'scheduled': daily, 'timing_status': status})
     return rows
 
 
@@ -76,6 +88,8 @@ def markdown(rows, base_sha, candidate_sha, *, scheduled_available, profile='cpu
     for row in rows:
         delta = row['delta']
         change = f'{delta:+.2f}%' if delta is not None else row['timing_status']
+        if delta is not None and row['timing_status'] != 'Comparable':
+            change += ' (' + row['timing_status'] + '; not like-for-like)'
         lines.append(f"| {_escape(row['name'])} | {ms(row['base'])} | {ms(row['candidate'])} | {change} | {status(row['pair'])} | {status(row['scheduled'])} |")
     lines += ['', '### Physics details', '']
     for row in rows:

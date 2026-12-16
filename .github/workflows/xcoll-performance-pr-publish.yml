@@ -4,6 +4,8 @@ on:
   workflow_run:
     workflows: ['Xcoll performance (PR)']
     types: [completed]
+    branches-ignore:
+      - 'release/**'
 
 permissions:
   contents: read

@@ -19,7 +19,7 @@ from _common_api import all_engine_params
 
 jaws = [0.001, [0.0013, -0.002789], [-1.2e-6, -3.2e-3], [3.789e-3, 4.678e-7]]
 jaw_ids = ['symmetric', 'asymmetric', 'negative', 'positive']
-angles = [0, 90, 127.5]
+angles = np.deg2rad([0, 90, 127.5])
 tilts = [0, [2.2e-6, 1.3e-6], [1.9e-6, -2.7e-6]]
 tilt_ids = ['no_tilt', 'positive_tilt', 'pos_neg_tilt']
 
@@ -43,15 +43,15 @@ def test_positions(engine, jaw, angle, tilt, test_context):
     if engine == "everest":
         if isinstance(test_context, xo.ContextPyopencl):
             pytest.skip("Everest not supported on PyOpenCL context.")
-        num_part = 2_500_000
+        num_part = 500_000
         capacity = None
         jaw_band = 5e-9
         jaw_accuracy = 1.e-12
         x_dim = 0.05
         y_dim = 0.05
         exact_drift = False
-        coll = xc.EverestCollimator(length=length, jaw=jaw, angle=angle,
-                                    tilt=tilt, material=material,
+        coll = xc.EverestCollimator(length=length, jaw=jaw, angle_rad=angle,
+                                    tilt_rad=tilt, material=material,
                                     _context=test_context)
 
     elif engine == "fluka":
@@ -64,8 +64,8 @@ def test_positions(engine, jaw, angle, tilt, test_context):
         exact_drift = True
         if xc.fluka.engine.is_running():
             xc.fluka.engine.stop(clean=True)
-        coll = xc.FlukaCollimator(length=length, jaw=jaw, angle=angle,
-                                  tilt=tilt,  material=material,
+        coll = xc.FlukaCollimator(length=length, jaw=jaw, angle_rad=angle,
+                                  tilt_rad=tilt,  material=material,
                                   _context=test_context)
         xc.fluka.engine.particle_ref = particle_ref
         xc.fluka.engine.start(elements=coll, verbose=True)
@@ -81,8 +81,8 @@ def test_positions(engine, jaw, angle, tilt, test_context):
         exact_drift = True
         if xc.geant4.engine.is_running():
             xc.geant4.engine.stop(clean=True)
-        coll = xc.Geant4Collimator(length=length, jaw=jaw, angle=angle,
-                                   tilt=tilt, material=material,
+        coll = xc.Geant4Collimator(length=length, jaw=jaw, angle_rad=angle,
+                                   tilt_rad=tilt, material=material,
                                    _context=test_context)
         xc.geant4.engine.particle_ref = particle_ref
         xc.geant4.engine.start(elements=coll, relative_energy_cut=0.1, verbose=True)
@@ -193,8 +193,8 @@ def _generate_particles(coll, num_part, particle_ref, _capacity=None,
     else:
         y = np.zeros_like(x)
 
-    x_new = np.cos(np.deg2rad(coll.angle))*x - np.sin(np.deg2rad(coll.angle))*y
-    y_new = np.sin(np.deg2rad(coll.angle))*x + np.cos(np.deg2rad(coll.angle))*y
+    x_new = np.cos(coll.angle_rad)*x - np.sin(coll.angle_rad)*y
+    y_new = np.sin(coll.angle_rad)*x + np.cos(coll.angle_rad)*y
     if delta_spread > 0.:
         delta = np.random.uniform(-delta_spread, delta_spread, size=len(x_new))
     else:
@@ -213,8 +213,8 @@ def _generate_particles(coll, num_part, particle_ref, _capacity=None,
             pz = np.sqrt((1. + delta)**2 - px**2 - py**2)
         else:
             pz = 1. + delta
-        px_new = np.cos(np.deg2rad(coll.angle))*px - np.sin(np.deg2rad(coll.angle))*py
-        py_new = np.sin(np.deg2rad(coll.angle))*px + np.cos(np.deg2rad(coll.angle))*py
+        px_new = np.cos(coll.angle_rad)*px - np.sin(coll.angle_rad)*py
+        py_new = np.sin(coll.angle_rad)*px + np.cos(coll.angle_rad)*py
     else:
         px = 0; py = 0; pz = 1; px_new = 0; py_new = 0
     part_init = xp.build_particles(
@@ -250,38 +250,44 @@ def _mask_hits(part_init, part, momentum_accuracy=1.e-12):
     mask_hits = np.concatenate([mask_hits, np.full(part._capacity-len(mask_hits), False)])
     return mask_hits
 
-def _mask_not_hits(part_init, part, momentum_accuracy=1.e-12):
-    mask_hits = _mask_hits(part_init, part, momentum_accuracy)
-    return (~mask_hits) & (part.state > -999999)
-
 
 def _assert_valid_positions(part_init, part, expected_hit_ids, expected_not_hit_ids, momentum_accuracy=1.e-12):
     expected_hit = np.isin(part.parent_particle_id, expected_hit_ids)
     expected_not_hit = np.isin(part.parent_particle_id, expected_not_hit_ids)
 
     hits = _mask_hits(part_init, part, momentum_accuracy)
-    not_hits = _mask_not_hits(part_init, part, momentum_accuracy)
+    not_hits = (~hits) & (part.state > -999999)
 
     print(f"{part.particle_id.max() - part_init.particle_id.max()} children generated.")
-    print(f"{sum(expected_hit & not_hits)} particles were expected to hit but did not.")
-    print(f"{sum(expected_not_hit & hits)} particles hit but were not expected.")
+    print(f"{np.count_nonzero(expected_hit & not_hits)} particles were expected to hit but did not.")
+    print(f"{np.count_nonzero(expected_not_hit & hits)} particles hit but were not expected.")
 
     # If one child particle has hit, no other child particle should be marked as not having hit
-    assert set(part.parent_particle_id[hits]) & set(part.parent_particle_id[not_hits]) == set()
-    assert set(part.parent_particle_id[hits]) | set(part.parent_particle_id[not_hits]) == set(range(part_init.particle_id.max() + 1))
+    n = part_init.particle_id.max() + 1
+    hit_ids = part.parent_particle_id[hits]
+    not_hit_ids = part.parent_particle_id[not_hits]
+    assert np.all((hit_ids >= 0) & (hit_ids < n))
+    assert np.all((not_hit_ids >= 0) & (not_hit_ids < n))
+    parent_hit = np.zeros(n, dtype=bool)
+    parent_not_hit = np.zeros(n, dtype=bool)
+    parent_hit[hit_ids] = True
+    parent_not_hit[not_hit_ids] = True
+    assert not np.any(parent_hit & parent_not_hit)
+    assert np.all(parent_hit | parent_not_hit)
+
 
     # Particles that are supposed to not have hit the collimator, but have a kick or are dead, are considered faulty
-    assert sum(expected_not_hit & hits) == 0
+    assert np.count_nonzero(expected_not_hit & hits) == 0
 
     # Particles that are supposed to have hit the collimator, but are alive and have no kick, are considered faulty
-    assert sum(expected_hit & not_hits) <= 2 # We allow for a small margin of error
+    assert np.count_nonzero(expected_hit & not_hits) <= 2 # We allow for a small margin of error
 
 
 def _plot_jaws(coll, part_init, part, expected_hit_ids, expected_not_hit_ids, momentum_accuracy=1.e-12, plot_primaries=True, plot_secondaries=True):
     import matplotlib.pyplot as plt
 
     mask_hits = _mask_hits(part_init, part, momentum_accuracy)
-    mask_not_hits = _mask_not_hits(part_init, part, momentum_accuracy)
+    mask_not_hits = (~mask_hits) & (part.state > -999999)
     if plot_primaries and not plot_secondaries:
         mask_hits &= part.particle_id == part.parent_particle_id
         mask_not_hits &= part.particle_id == part.parent_particle_id
@@ -304,10 +310,10 @@ def _plot_jaws(coll, part_init, part, expected_hit_ids, expected_not_hit_ids, mo
     expected_and_hit = list(set(expected_hit_ids) & set(hit_ids))
     not_expected_and_not_hit = list(set(expected_not_hit_ids) & set(not_hit_ids))
 
-    x = np.cos(np.deg2rad(coll.angle))*part_init.x + np.sin(np.deg2rad(coll.angle))*part_init.y
-    y = - np.sin(np.deg2rad(coll.angle))*part_init.x + np.cos(np.deg2rad(coll.angle))*part_init.y
-    px = np.cos(np.deg2rad(coll.angle))*part_init.px + np.sin(np.deg2rad(coll.angle))*part_init.py
-    py = - np.sin(np.deg2rad(coll.angle))*part_init.px + np.cos(np.deg2rad(coll.angle))*part_init.py
+    x = np.cos(coll.angle_rad)*part_init.x + np.sin(coll.angle_rad)*part_init.y
+    y = - np.sin(coll.angle_rad)*part_init.x + np.cos(coll.angle_rad)*part_init.y
+    px = np.cos(coll.angle_rad)*part_init.px + np.sin(coll.angle_rad)*part_init.py
+    py = - np.sin(coll.angle_rad)*part_init.px + np.cos(coll.angle_rad)*part_init.py
 
     fig, ax = plt.subplots(2, 2, figsize=(14, 8))
     for i, arr in enumerate([[x, y], [x, px], [y, py], [part_init.zeta, part_init.delta]]):

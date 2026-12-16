@@ -394,21 +394,21 @@ class BaseEngine(xo.HybridClass):
 
             # Move input file to desired location
             if filename is None:
-                if input_file[0].parent != FsPath.cwd():
+                if input_file[0].parent.resolve() != FsPath.cwd().resolve():
                     new_input_file = [input_file[0].rename(Path.cwd() / input_file[0].name)]
                 else:
                     new_input_file = [input_file[0]]
             else:
                 new_input_file = [input_file[0].rename(filename)]
             for file in input_file[1:]:
-                if file.parent != new_input_file[0].parent:
+                if file.parent.resolve() != new_input_file[0].parent.resolve():
                     new_input_file.append(file.rename(new_input_file[0].parent / file.name))
                 else:
                     new_input_file.append(file)
 
             # Clean up
             if clean:
-                if input_file[0].parent == new_input_file[0].parent:
+                if input_file[0].parent.resolve() == new_input_file[0].parent.resolve():
                     self.clean_input_files(clean_all=False, input_file=input_file)
                 else:
                     self.clean_input_files(clean_all=True, input_file=input_file)
@@ -809,7 +809,7 @@ class BaseEngine(xo.HybridClass):
         if self._uses_run_folder:
             if cwd is not None:
                 cwd = FsPath(cwd).expanduser().resolve()
-                if cwd.exists() and cwd != FsPath.cwd():
+                if cwd.exists() and cwd.resolve() != FsPath.cwd().resolve():
                     # Check if the folder already exists
                     # If the specified folder is the current one, we do not need to rename
                     i = 0
@@ -828,7 +828,7 @@ class BaseEngine(xo.HybridClass):
             # os.chdir(cwd)
 
     def _reset_cwd(self, clean=False):
-        if clean and self.cwd is not None and self.cwd != FsPath.cwd():
+        if clean and self.cwd is not None and self.cwd.resolve() != FsPath.cwd().resolve():
             try:
                 # Only works if the folder is empty
                 self.cwd.rmdir()
@@ -849,7 +849,7 @@ class BaseEngine(xo.HybridClass):
             for file in input_file:
                 if not file.exists():
                     raise ValueError(f"Input file {file.as_posix()} not found!")
-                if file.parent != self.cwd and self._uses_run_folder:
+                if self._uses_run_folder and (self.cwd is None or file.parent.resolve() != self.cwd.resolve()):
                     if self.cwd is None:
                         raise ValueError("Cannot copy input file to working directory: "
                                        + "working directory not set!")

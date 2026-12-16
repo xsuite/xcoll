@@ -19,7 +19,7 @@ context = xo.ContextCpu(omp_num_threads='auto')  # For CPU
 # ============================================
 
 # Get line and collimators
-env = xt.load(path / 'machines' / 'lhc_run3_b1.json')
+env = xt.load(path / 'machines' / 'lhc_run3_b1.json.gz')
 line = env['lhcb1']
 
 colldb = xc.CollimatorDatabase.from_yaml(path / 'colldbs' / 'lhc_run3.yaml', beam=1)
@@ -51,7 +51,8 @@ df.to_csv('results/impacts_line.csv', index=False)
 coll = xc.EverestCollimator(length=0.6,
                             jaw=0.0013,
                             material=xc.materials.MolybdenumGraphite,
-                            emittance=3.5e-6,
+                            nemitt_x=3.5e-6,
+                            nemitt_y=3.5e-6,
                             _context=context)
 
 num_part = int(5000)

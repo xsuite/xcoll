@@ -128,7 +128,7 @@ path_out.mkdir(exist_ok=True)
 
 num_particles = int(100)
 
-line = xt.load(path_in / 'machines' / f'levelling.23_b{beam}.json')
+line = xt.load(path_in / 'machines' / f'levelling.23_b{beam}.json.gz')
 colldb = xc.CollimatorDatabase.from_yaml(path_in / "colldbs" / f'levelling.23.yaml', beam=beam)
 
 if ions:

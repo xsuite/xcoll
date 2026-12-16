@@ -1,26 +1,28 @@
 # copyright ############################### #
 # This file is part of the Xcoll Package.   #
-# Copyright (c) CERN, 2025.                 #
+# Copyright (c) CERN, 2026.                 #
 # ######################################### #
 
-import os
 import base64
 import inspect
-import numpy as np
+import operator
+import os
 
 
 def ranID(*, length=12, size=1, only_alphanumeric=False):
-    """Base64 encoded random ID.
-    Args:
-        length (int): Length of the ID string, rounded up to
-            the closest multiple of 4. Default 12.
-        size (int): Number of random IDs to generate.
-            Default 1.
-        only_alphanumeric (bool): If True, only alphanumeric
-            characters are used. Default False.
-    Returns:
-        str: Random ID string.
+    """Generate URL-safe random IDs using the operating system's RNG.
+
+    Parameters
+    ----------
+    length : int
+        Minimum number of characters, rounded up to a multiple of four.
+    size : int
+        Number of IDs. A single ID is returned as a string, otherwise a list.
+    only_alphanumeric : bool
+        Exclude the two non-alphanumeric URL-safe Base64 characters.
     """
+    length = operator.index(length)
+    size = operator.index(size)
     if length < 1:
         raise ValueError("Length must be greater than 0!")
     if size < 1:
@@ -28,27 +30,28 @@ def ranID(*, length=12, size=1, only_alphanumeric=False):
     if size > 1:
         return [ranID(length=length, only_alphanumeric=only_alphanumeric)
                 for _ in range(size)]
-    length = int(np.ceil(length/4))
-    if only_alphanumeric:
-        ran = ''
-        for _ in range(length):
-            while True:
-                this_ran = ranID(length=4, only_alphanumeric=False)
-                if this_ran.isalnum():
-                    break
-            ran += this_ran
-        return ran
-    else:
-        random_bytes = os.urandom(3*length)
-        return base64.urlsafe_b64encode(random_bytes).decode('utf-8')
+    blocks = (length + 3) // 4
+    if not only_alphanumeric:
+        return base64.urlsafe_b64encode(os.urandom(3*blocks)).decode('ascii')
+    result = []
+    for _ in range(blocks):
+        while True:
+            block = ranID(length=4)
+            if block.isalnum():
+                result.append(block)
+                break
+    return ''.join(result)
 
 
 def count_required_arguments(func):
-    i = 0
-    sig = inspect.signature(func)
-    for param in sig.parameters.values():
-        if (param.kind == inspect.Parameter.POSITIONAL_ONLY \
-        or param.kind == inspect.Parameter.POSITIONAL_OR_KEYWORD) \
-        and param.default == inspect.Parameter.empty:
-            i += 1
-    return i
+    """Count required positional parameters in a callable's signature.
+
+    Positional-only and positional-or-keyword parameters without a default
+    are counted. Required keyword-only parameters and variadic parameters
+    are deliberately excluded, preserving the original Xaux contract.
+    inspect.signature errors propagate for unsupported callables.
+    """
+    return sum(param.kind in (inspect.Parameter.POSITIONAL_ONLY,
+                              inspect.Parameter.POSITIONAL_OR_KEYWORD)
+               and param.default is inspect.Parameter.empty
+               for param in inspect.signature(func).parameters.values())

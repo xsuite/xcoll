@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 
 from .compare_physics import compare_entry
+from .invalid_measurements import invalid_measurement, invalid_status
 from .metrics import load_config, observables, workload
 
 MAX_BASELINE_BYTES = 1_000_000
@@ -25,13 +26,17 @@ def _name(entry):
     return entry.get('fullname') or entry.get('name') or 'unnamed'
 
 
-def _read_baseline(path):
+def _read_baseline(path, config=None):
     if path is None or not Path(path).is_file():
         return None
     with gzip.open(path, 'rt', encoding='utf-8') as stream:
         obj = json.load(stream)
     if not isinstance(obj, dict) or not isinstance(obj.get('benchmarks'), list):
         raise ValueError('Invalid baseline file')
+    # Drop only the poisoned entry, including in existing compressed baselines.
+    config = config or load_config()
+    obj['benchmarks'] = [e for e in obj['benchmarks']
+                         if not invalid_measurement(e, config)]
     return obj
 
 
@@ -41,6 +46,8 @@ def _snapshot(current, config):
     specs = config['observables']
     compact = []
     for item in current['benchmarks']:
+        if invalid_measurement(item, config):
+            continue
         extra = item.get('extra_info') or {}
         fields = dict(extra.get('workload') or {key: extra.get(key) for key in names})
         obs = observables(item, config)
@@ -55,11 +62,15 @@ def _snapshot(current, config):
 
 def annotate(current, previous=None, config=None, *, daily=False):
     config = config or load_config()
-    old = {_name(e): e for e in previous['benchmarks']} if previous else {}
+    old = {_name(e): e for e in previous['benchmarks']
+           if not invalid_measurement(e, config)} if previous else {}
     statuses = {}
     for item in current.get('benchmarks') or []:
         name = _name(item)
-        if previous is None:
+        invalid = invalid_measurement(item, config)
+        if invalid:
+            status = invalid_status(invalid)
+        elif previous is None:
             status = {'status': 'BASELINE' if daily else 'NOT_CHECKED',
                       'summary': ('First scheduled measurement; no previous baseline' if daily
                                   else 'No scheduled physics baseline available'), 'details': []}
@@ -99,7 +110,7 @@ def process(record, *, previous=None, baseline_out=None, history_out=None, confi
     daily = (ci.get('trigger') == 'schedule' and ci.get('source_branch') == 'main'
              and ci.get('profile') in ('full', 'fluka', 'geant4'))
     reference_profile = 'full' if ci.get('profile') == 'quick' else ci.get('profile')
-    old = _read_baseline(previous)
+    old = _read_baseline(previous, config)
     # Physics can be compared across machines; only a scheduled baseline writer
     # must have the same testbed. Workload compatibility is checked per entry.
     if old and (old.get('profile') != reference_profile or

@@ -5,105 +5,29 @@
 
 import os
 import sys
-import json
 import tempfile
+from shutil import which
 from subprocess import run, PIPE
 from contextlib import contextmanager
-# try:
-#     from platformdirs import user_config_path, user_data_path
-# except (ImportError, ModuleNotFoundError):
-#     user_config_path = None
-#     user_data_path = None
 
-from .general import _pkg_root, __version__
+from ._config import (_config_file, _legacy_config_dir, _data_dir, _lib_dir,
+                      _read_config, _update_config)
 from .xaux import track_construction, FsPath
-
-
-# Xcoll paths can be set via environment variables:
-#   XCOLL_PATH: parent directory for all Xcoll paths (config, data, lib)
-#   XCOLL_CONFIG_PATH: directory for configuration files
-#   XCOLL_DATA_PATH: directory for data files
-#   XCOLL_LIB_PATH: directory for library files
-#
-# Otherwise the paths are set in the home folder (~/.xcoll/), the package
-# folder (xcoll/xcoll/), or, if those are not writable, in a temporary
-# folder (/tmp/xcoll/).
-
-
-def _is_writable_directory(path: FsPath) -> bool:
-    newly_generated = False
-    if path.exists():
-        if not path.is_dir():
-            return False
-    else:
-        try:
-            path.mkdir(parents=True, exist_ok=True)
-            newly_generated = True
-        except OSError:
-            return False
-    try:
-        with tempfile.TemporaryFile(dir=path):
-            pass
-    except OSError:
-        if newly_generated:
-            try:
-                path.rmdir()
-            except OSError:
-                pass
-        return False
-    return True
-
-def _select_directory(name, versioned=False) -> FsPath:
-    candidates = []
-    env_var_name = f'XCOLL_{name.upper()}_PATH'
-    env_var = os.environ.get(env_var_name)
-    if env_var is not None:
-        candidates.append(FsPath(env_var).expanduser().resolve())
-    env_var_parent = os.environ.get('XCOLL_PATH')
-    if env_var_parent is not None:
-        candidates.append(
-            (FsPath(env_var_parent) / name).expanduser().resolve()
-        )
-    candidates += [
-        FsPath.home() / '.xcoll' / name,
-        _pkg_root / name,
-        FsPath(tempfile.gettempdir()) / 'xcoll' / name,
-    ]
-    for path in candidates:
-        if versioned:
-            for pp in path.glob('*.json'):
-                if pp.is_file():
-                    # Clean up old unversioned configuration files
-                    pp.unlink()
-            path = path / __version__
-        if _is_writable_directory(path):
-            return path
-    raise RuntimeError("No writable directory was found.")
-
-_config_dir = _select_directory('config', versioned=True)
-_data_dir = _select_directory('data', versioned=False)
-_lib_dir = _select_directory('lib', versioned=True)
 
 
 @track_construction
 class BaseInterface:
-    _config_dir = _config_dir
+    _config_file = _config_file
+    _legacy_config_dir = _legacy_config_dir
     _data_dir = _data_dir
     _lib_dir = _lib_dir
     _paths = {} # The value is the parent depth that needs to be brute-forced (0 = file itself, None = no brute-force)
     _optional_paths = {}
     _read_only_paths = {}
+    _executables = {}
 
     def __init__(self, *args, **kwargs):
         self._temp_dir = None
-        for path in self._paths.keys():
-            setattr(self, f'_{path}', None)
-        for path in self._optional_paths.keys():
-            setattr(self, f'_{path}', None)
-        self._config_dir.mkdir(parents=True, exist_ok=True)
-        self._data_dir.mkdir(parents=True, exist_ok=True)
-        self._lib_dir.mkdir(parents=True, exist_ok=True)
-        self._config_file = self._config_dir / f'{self.__class__.__name__[:-9].lower()}.config.json'
         lib_dir = self._lib_dir.as_posix()
         if lib_dir not in sys.path:
             sys.path.append(lib_dir)
@@ -119,7 +43,7 @@ class BaseInterface:
     def __str__(self):
         res = ["BaseInterface"]
         res.append(f"    Configuration file:  {self._config_file.as_posix()}")
-        res.append(f"    Configuration dir:   {self._config_dir.as_posix()}")
+        res.append(f"    Configuration dir:   {self.config_dir.as_posix()}")
         res.append(f"    Library dir:         {self._lib_dir.as_posix()}")
         res.append(f"    Data dir:            {self._data_dir.as_posix()}")
         if self._temp_dir:
@@ -158,7 +82,7 @@ class BaseInterface:
     @property
     def config_dir(self):
         """The directory where the configuration files are stored."""
-        return self._config_dir
+        return self.config_file.parent
 
     @property
     def data_dir(self):
@@ -217,55 +141,29 @@ class BaseInterface:
         """Print the interface paths."""
         print(self)
 
+    @property
+    def _config_section(self):
+        return self.__class__.__name__[:-9].lower()
+
     def save(self):
-        data = {'paths': {}, 'read_only_paths': {}, 'optional_paths': {}}
-        for path in self._paths.keys():
-            value = getattr(self, path, None)
-            if value:
-                value = FsPath(value).as_posix()
-            data['paths'][path] = value
-        for path in self._optional_paths.keys():
-            value = getattr(self, path, None)
-            if value:
-                value = FsPath(value).as_posix()
-            data['optional_paths'][path] = value
-        for path in self._read_only_paths.keys():
-            value = getattr(self, path, None)
-            if value:
-                value = FsPath(value).as_posix()
-            data['read_only_paths'][path] = value
-        # Check if anything changed
-        with open(self._config_file, 'r') as fid:
-            try:
-                existing_data = json.load(fid)
-            except json.JSONDecodeError:
-                # File corrupted, need to save
-                existing_data = {}
-        if data == existing_data:
-            return
-        # If yes, save to file
-        with open(self._config_file, 'w') as fid:
-            json.dump(data, fid, indent=4)
+        """Explicit assignments are saved immediately; discovered paths are not saved."""
+        # Retained for compatibility with existing user scripts.
 
     def load(self):
-        if not self._config_file.exists():
-            with open(self._config_file, 'w') as fid:
-                json.dump({'paths': {}, 'read_only_paths': {}, 'optional_paths': {}}, fid, indent=4)
-        with open(self._config_file, 'r') as fid:
-            try:
-                data = json.load(fid)
-            except json.JSONDecodeError:
-                with open(self._config_file, 'w') as fid:
-                    json.dump({'paths': {}, 'read_only_paths': {}, 'optional_paths': {}}, fid, indent=4)
-                return
-        if 'paths' not in data or 'read_only_paths' not in data or 'optional_paths' not in data:
+        if not (self._paths or self._optional_paths):
             return
-        for key, value in data['paths'].items():
-            setattr(self, key, FsPath(value) if value else None)
-        for key, value in data['optional_paths'].items():
-            setattr(self, f'_{key}', FsPath(value) if value else None)
-        for key, value in data['read_only_paths'].items():
-            setattr(self, f'_{key}', FsPath(value) if value else None)
+        data = _read_config(self._config_file, self._legacy_config_dir)
+        data = data.get(self._config_section, {})
+        for key in self._paths | self._optional_paths:
+            value = os.environ.get(f'XCOLL_{key.upper()}_PATH', data.get(key))
+            if value is None and key in self._executables:
+                value = which(self._executables[key])
+            self._set_loaded_path(key, value)
+
+    def _set_loaded_path(self, key, value):
+        # Do not call public setters (which persist explicit assignments).
+        value = FsPath(value).expanduser().absolute() if value is not None else None
+        setattr(self, f'_{key}', value)
 
     @contextmanager
     def preserve_environment(self):
@@ -318,22 +216,12 @@ class BaseInterface:
 
     def __setattr__(self, key, value):
         if key in self._paths.keys() or key in self._optional_paths.keys():
-            if value:
-                value = FsPath(value)
-                if not self._being_constructed():
-                    self.brute_force_path(value)
-            old_value = getattr(self, f'_{key}', None)
-            if value != old_value:
-                super().__setattr__(f'_{key}', value)
-                if not self._being_constructed():
-                    self.save()
-        elif key.startswith('_') and key[1:] in self._read_only_paths.keys():
-            # Read-only attribute can only be set internally
-            old_value = getattr(self, f'_{key}', None)
-            if value != old_value:
-                super().__setattr__(key, value)
-                if not self._being_constructed():
-                    self.save()
+            value = FsPath(value).expanduser().absolute() if value is not None else None
+            if not self._being_constructed():
+                # Update just this setting under a lock, not the cached interface.
+                _update_config(self._config_file, self._legacy_config_dir,
+                               self._config_section, key, value)
+            super().__setattr__(f'_{key}', value)
         elif key in self._read_only_paths.keys():
             raise AttributeError(f"Attribute '{key}' of {self.__class__.__name__} "
                                + f"is read-only!")

@@ -8,13 +8,9 @@ import xcoll as xc
 
 # Declare paths and libraries to xobjects
 def get_build_info():
-    libraries = set()
-    library_dirs = set()
-    if xc.fluka.interface.ready:
-        libraries.add("flukaio")
-        library_dirs.add(xc.fluka.interface.lib_dir)
+    flukaio_lib = xc.fluka.flukaio_lib
     return {
         "include_dirs": [xc._pkg_root.parent],
-        "libraries": list(libraries),
-        "library_dirs": list(library_dirs),
+        "libraries": ["flukaio"] if flukaio_lib is not None else [],
+        "library_dirs": [flukaio_lib.parent] if flukaio_lib is not None else [],
     }

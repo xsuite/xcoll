@@ -78,7 +78,7 @@ def bench_geometry_absorber_tilted_1M(benchmark):
     """A tilted jaw, particles near the x=1 mm boundary with finite px."""
     context = xo.ContextCpu()
     absorber = xc.BlackAbsorber(length=0.6, jaw=[0.001, -0.001],
-                                tilt=2e-5, _context=context)
+                                tilt_rad=2e-5, _context=context)
     rng = np.random.default_rng(SEED)
     p0 = xp.Particles(p0c=450e9, x=rng.normal(0.001, 10e-6, N),
                       px=rng.normal(0, 20e-6, N), y=np.zeros(N),

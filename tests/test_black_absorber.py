@@ -14,6 +14,9 @@ import xcoll as xc
 from xobjects.test_helpers import for_all_test_contexts, fix_random_seed
 
 
+n_part = int(5.e5)
+
+
 @pytest.mark.black
 @pytest.mark.gpu
 @for_all_test_contexts
@@ -68,7 +71,6 @@ def test_with_parallel_beam(test_context):
 @for_all_test_contexts
 @fix_random_seed(3482634)
 def test_with_generic_beam(test_context, angle_L, angle_R, tilt_L, tilt_R):
-    n_part = int(2.e6)
     # Create collimator
     j_LU, j_RU, j_LD, j_RD, s_LU, s_RU, s_LD, s_RD, L, coll = _make_absorber(
         angle=[angle_L, angle_R], tilts=[tilt_L, tilt_R], _context=test_context
@@ -128,10 +130,18 @@ def test_with_generic_beam(test_context, angle_L, angle_R, tilt_L, tilt_R):
     assert len(s_alive)==1 and s_alive[0]==L
     sgn_L = np.sign(tilt_L)
     sgn_R = np.sign(tilt_R)
-    assert np.all([sgn_L*s <= sgn_L*s_LU for s in part.s[mask_hit_LU]])
-    assert np.all([sgn_R*s >= sgn_R*s_RU for s in part.s[mask_hit_RU]])
-    assert np.all([s > s_LU and s <= s_LD for s in part.s[mask_hit_L]])
-    assert np.all([s > s_RU and s <= s_RD for s in part.s[mask_hit_R]])
+    s = part.s[mask_hit_LU]
+    assert s.size > 0
+    assert np.all(sgn_L*s <= sgn_L*s_LU)
+    s = part.s[mask_hit_RU]
+    assert s.size > 0
+    assert np.all(sgn_R*s >= sgn_R*s_RU)
+    s = part.s[mask_hit_L]
+    assert s.size > 0
+    assert np.all((s > s_LU) & (s <= s_LD))
+    s = part.s[mask_hit_R]
+    assert s.size > 0
+    assert np.all((s > s_RU) & (s <= s_RD))
 
     # Check that the particles are at the border of the jaws
     x_rot = part.x * np.cos(np.deg2rad(angle_L)) \
@@ -174,7 +184,6 @@ def test_with_generic_beam(test_context, angle_L, angle_R, tilt_L, tilt_R):
 @for_all_test_contexts
 @fix_random_seed(3482634)
 def test_black_crystal(test_context, side, sign_R):
-    n_part = int(2.e6)
     ref = xt.Particles(mass0=xt.PROTON_MASS_EV, q0=1, p0c=7e12,
                        _context=test_context)
     x = np.random.uniform(-1, 1, n_part)
@@ -197,7 +206,7 @@ def test_black_crystal(test_context, side, sign_R):
             height = 0.5
             coll = xc.BlackCrystal(length=length, bending_radius=R, jaw=jaw,
                                    width=width, height=height, side=side,
-                                   tilt=np.deg2rad(tilt), _context=test_context)
+                                   tilt_deg=tilt, _context=test_context)
             part = part_init.copy(_context=test_context)
             coll.track(part)
             dri.track(part)
@@ -258,7 +267,7 @@ def test_black_crystal(test_context, side, sign_R):
 def _make_absorber(angle=0, tilts=[0,0], _context=None):
     jaws = [0.05 + 0.01*np.random.normal(), -0.05 + 0.001*np.random.normal()]
     L = 0.873 + 0.1*np.random.normal()
-    coll = xc.BlackAbsorber(length=L, angle=angle, jaw=jaws, tilt=tilts,
+    coll = xc.BlackAbsorber(length=L, angle_deg=angle, jaw=jaws, tilt_rad=tilts,
                             _context=_context)
     return coll.jaw_LU, coll.jaw_RU, coll.jaw_LD, coll.jaw_RD, coll.jaw_s_LU, \
            coll.jaw_s_RU, coll.jaw_s_LD, coll.jaw_s_RD, L, coll

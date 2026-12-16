@@ -7,6 +7,7 @@ import sys
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+import gzip
 import json
 
 import xobjects as xo
@@ -38,7 +39,7 @@ all_R = ['-10', '-9', '-8', '-7', '-6', '-5', '-4', '-3', '-2', '-1', '1', '2', 
 
 
 def _loop_1jaw_1partdim(name, func, num_polys):
-    with open(xc._pkg_root.parent / "tests" / "data" / "geometry.json", "r") as fp:
+    with gzip.open(xc._pkg_root.parent / "tests" / "data" / "geometry.json.gz", "rt", encoding="utf-8") as fp:
         data = json.load(fp)
     expected_s = {}
     for tilt in all_tilt_L:
@@ -54,11 +55,11 @@ def _loop_1jaw_1partdim(name, func, num_polys):
                 if s < 1.e10:
                     expected_s[tilt][part_ang][part_x_cm] = s
     data[name] = expected_s
-    with open(xc._pkg_root.parent / "tests" / "data" / "geometry.json", "w") as fp:
+    with gzip.open(xc._pkg_root.parent / "tests" / "data" / "geometry.json.gz", "wt", encoding="utf-8") as fp:
         json.dump(data, fp)
 
 def _loop_cry_1jaw_1partdim(name, func):
-    with open(xc._pkg_root.parent / "tests" / "data" / "geometry.json", "r") as fp:
+    with gzip.open(xc._pkg_root.parent / "tests" / "data" / "geometry.json.gz", "rt", encoding="utf-8") as fp:
         data = json.load(fp)
     expected_s = {}
     for tilt in all_tilt_L:
@@ -76,11 +77,11 @@ def _loop_cry_1jaw_1partdim(name, func):
                     if s < 1.e10:
                         expected_s[tilt][R][part_ang][part_x_cm] = s
     data[name] = expected_s
-    with open(xc._pkg_root.parent / "tests" / "data" / "geometry.json", "w") as fp:
+    with gzip.open(xc._pkg_root.parent / "tests" / "data" / "geometry.json.gz", "wt", encoding="utf-8") as fp:
         json.dump(data, fp)
 
 def _loop_1jaw_2partdim(name, func, num_polys):
-    with open(xc._pkg_root.parent / "tests" / "data" / "geometry.json", "r") as fp:
+    with gzip.open(xc._pkg_root.parent / "tests" / "data" / "geometry.json.gz", "rt", encoding="utf-8") as fp:
         data = json.load(fp)
     expected_s = {}
     for tilt in all_tilt_L:
@@ -102,11 +103,11 @@ def _loop_1jaw_2partdim(name, func, num_polys):
                         if s < 1.e10:
                             expected_s[tilt][part_ang_x][part_ang_y][part_x_cm][part_y_cm] = s
     data[name] = expected_s
-    with open(xc._pkg_root.parent / "tests" / "data" / "geometry.json", "w") as fp:
+    with gzip.open(xc._pkg_root.parent / "tests" / "data" / "geometry.json.gz", "wt", encoding="utf-8") as fp:
         json.dump(data, fp)
 
 def _loop_cry_1jaw_2partdim(name, func):
-    with open(xc._pkg_root.parent / "tests" / "data" / "geometry.json", "r") as fp:
+    with gzip.open(xc._pkg_root.parent / "tests" / "data" / "geometry.json.gz", "rt", encoding="utf-8") as fp:
         data = json.load(fp)
     expected_s = {}
     for tilt in all_tilt_L:
@@ -130,11 +131,11 @@ def _loop_cry_1jaw_2partdim(name, func):
                             if s < 1.e10:
                                 expected_s[tilt][R][part_ang_x][part_ang_y][part_x_cm][part_y_cm] = s
     data[name] = expected_s
-    with open(xc._pkg_root.parent / "tests" / "data" / "geometry.json", "w") as fp:
+    with gzip.open(xc._pkg_root.parent / "tests" / "data" / "geometry.json.gz", "wt", encoding="utf-8") as fp:
         json.dump(data, fp)
 
 def _loop_2jaw_1partdim(name, func, num_polys):
-    with open(xc._pkg_root.parent / "tests" / "data" / "geometry.json", "r") as fp:
+    with gzip.open(xc._pkg_root.parent / "tests" / "data" / "geometry.json.gz", "rt", encoding="utf-8") as fp:
         data = json.load(fp)
     expected_s = {}
     for tilt_L in all_tilt_L:
@@ -155,11 +156,11 @@ def _loop_2jaw_1partdim(name, func, num_polys):
                     if s < 1.e10:
                         expected_s[tilt_L][tilt_R][part_ang][part_x_cm] = s
     data[name] = expected_s
-    with open(xc._pkg_root.parent / "tests" / "data" / "geometry.json", "w") as fp:
+    with gzip.open(xc._pkg_root.parent / "tests" / "data" / "geometry.json.gz", "wt", encoding="utf-8") as fp:
         json.dump(data, fp)
 
 def _loop_doublejaw_2partdim(name, func, num_polys):
-    with open(xc._pkg_root.parent / "tests" / "data" / "geometry.json", "r") as fp:
+    with gzip.open(xc._pkg_root.parent / "tests" / "data" / "geometry.json.gz", "rt", encoding="utf-8") as fp:
         data = json.load(fp)
     expected_s = {}
     for tilt_LR in all_tilt_LR:
@@ -185,7 +186,7 @@ def _loop_doublejaw_2partdim(name, func, num_polys):
                         if s < 1.e10:
                             expected_s[tilt_LR][part_ang_x][part_ang_y][part_x_cm][part_y_cm] = s
     data[name] = expected_s
-    with open(xc._pkg_root.parent / "tests" / "data" / "geometry.json", "w") as fp:
+    with gzip.open(xc._pkg_root.parent / "tests" / "data" / "geometry.json.gz", "wt", encoding="utf-8") as fp:
         json.dump(data, fp)
 
 

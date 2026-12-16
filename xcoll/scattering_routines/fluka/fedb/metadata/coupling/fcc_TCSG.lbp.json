@@ -4,7 +4,7 @@
     "fedb_series": "fcc",
     "fedb_tag": "TCSG",
     "side": null,
-    "angle": 0,
+    "angle_deg": 0,
     "length": null,
     "width": null,
     "height": null,

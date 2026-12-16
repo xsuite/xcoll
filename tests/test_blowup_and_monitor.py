@@ -333,3 +333,127 @@ def _assert_monitor(mon, dct={}):
             assert len(mon.data[col]) == size
         else:
             assert len(mon.data[col]) == 1
+
+
+@pytest.mark.xcother
+@retry()
+@for_all_test_contexts
+@pytest.mark.parametrize("aper", [None, "auto", "single", "both"],
+                         ids=["without_aper", "auto_aper", "single_aper", "both_aper"])
+@pytest.mark.parametrize("beam, plane", [[1,'H'], [1,'V'], [2,'H'], [2,'V']],
+                         ids=["B1H", "B1V", "B2H", "B2V"])
+def test_blowup_install(beam, plane, aper, test_context):
+    aperture = None
+    if aper == 'auto':
+        env = xt.load(path / f'sequence_lhc_run3_b{beam}.json.gz')
+    else:
+        env = xt.load(path / f'sequence_lhc_run3_b{beam}_no_aper.json.gz')
+        if aper == 'single':
+            aperture = xt.LimitEllipse(a=0.01, b=0.01)
+        elif aper == 'both':
+            aperture = [xt.LimitEllipse(a=0.01, b=0.01), xt.LimitEllipse(a=0.02, b=0.02)]
+    need_apertures = aper is not None
+    line = env[f'lhcb{beam}']
+    pos = 'b5l4' if f'{beam}' == '1' and plane == 'H' else 'b5r4'
+    pos = 'b5l4' if f'{beam}' == '2' and plane == 'V' else pos
+    name = f'adtk{plane.lower()}.{pos}.b{beam}'
+    tank_start = f'adtk{plane.lower()}.{pos}.a.b{beam}'
+    tank_end   = f'adtk{plane.lower()}.{pos}.d.b{beam}'
+    tt = line.get_table()
+    adt_pos = 0.5*tt['s', tank_start] + 0.5*tt['s', tank_end]
+    xc.BlowUp.install(line, name=f'{name}_blowup', at=adt_pos, need_apertures=need_apertures,
+                      aperture=aperture, plane=plane, stop_at_turn=num_turns,
+                      use_individual_kicks=True, _context=test_context)
+
+
+@pytest.mark.xcother
+@retry()
+@for_all_test_contexts
+@pytest.mark.parametrize("beam, plane", [[1,'H'], [1,'V'], [2,'H'], [2,'V']],
+                         ids=["B1H", "B1V", "B2H", "B2V"])
+def test_blowup(beam, plane, test_context):
+    env = xt.load(path / f'sequence_lhc_run3_b{beam}_no_aper.json.gz')
+    line = env[f'lhcb{beam}']
+    pos = 'b5l4' if f'{beam}' == '1' and plane == 'H' else 'b5r4'
+    pos = 'b5l4' if f'{beam}' == '2' and plane == 'V' else pos
+    name = f'adtk{plane.lower()}.{pos}.b{beam}'
+    tank_start = f'adtk{plane.lower()}.{pos}.a.b{beam}'
+    tank_end   = f'adtk{plane.lower()}.{pos}.d.b{beam}'
+    tt = line.get_table()
+    adt_pos = 0.5*tt['s', tank_start] + 0.5*tt['s', tank_end]
+    adt = xc.BlowUp.install(line, name=f'{name}_blowup', at=adt_pos, need_apertures=False, plane=plane,
+                            stop_at_turn=num_turns, use_individual_kicks=True, _context=test_context)
+    mon = xc.EmittanceMonitor.install(line, name="monitor", at=adt_pos, stop_at_turn=num_turns, _context=test_context)
+
+    line.build_tracker(_context=test_context)
+    if plane == 'H':
+        adt.calibrate_by_emittance(nemitt=nemitt_x)
+    else:
+        adt.calibrate_by_emittance(nemitt=nemitt_y)
+
+    part = xp.generate_matched_gaussian_bunch(num_particles=num_part, total_intensity_particles=1.6e11,
+                                              nemitt_x=nemitt_x, nemitt_y=nemitt_y, sigma_z=7.55e-2, line=line)
+
+    adt.activate()
+    line.track(part, num_turns=num_turns, with_progress=1)
+
+    # Verify emittances
+    with flaky_assertions():
+        if plane == 'H':
+            nemitt_expected = 6.43e-6 if beam == 1 else 6.46e-6
+            xo.assert_allclose(mon.nemitt_x[-1], nemitt_expected, rtol=7.5e-2)
+            xo.assert_allclose(mon.nemitt_I[-1], nemitt_expected, rtol=7.5e-2)
+            assert mon.nemitt_x.argmin() < 0.05*num_turns
+            assert mon.nemitt_x.argmax() > 0.95*num_turns
+            # y should not have changed (max 10%):
+            assert all([abs(nn-nemitt_y)/nemitt_y < 1.e-1 for nn in mon.nemitt_y])
+        else:
+            nemitt_expected = 4.32e-6 if beam == 1 else 4.49e-6
+            xo.assert_allclose(mon.nemitt_y[-1], nemitt_expected, rtol=7.5e-2)
+            xo.assert_allclose(mon.nemitt_II[-1], nemitt_expected, rtol=7.5e-2)
+            assert mon.nemitt_y.argmin() < 0.05*num_turns
+            assert mon.nemitt_y.argmax() > 0.95*num_turns
+            # x should not have changed (max 10%):
+            assert all([abs(nn-nemitt_x)/nemitt_x < 1.e-1 for nn in mon.nemitt_x])
+
+
+@pytest.mark.xcother
+@for_all_test_contexts
+def test_monitor_reset(test_context):
+    beam = 1
+    plane = 'V'
+    env = xt.load(path / f'sequence_lhc_run3_b{beam}_no_aper.json.gz')
+    line = env[f'lhcb{beam}']
+    pos = 'b5l4' if f'{beam}' == '1' and plane == 'H' else 'b5r4'
+    pos = 'b5l4' if f'{beam}' == '2' and plane == 'V' else pos
+    name = f'adtk{plane.lower()}.{pos}.b{beam}'
+    tank_start = f'adtk{plane.lower()}.{pos}.a.b{beam}'
+    tank_end   = f'adtk{plane.lower()}.{pos}.d.b{beam}'
+    tt = line.get_table()
+    adt_pos = 0.5*tt['s', tank_start] + 0.5*tt['s', tank_end]
+    adt = xc.BlowUp.install(line, name=f'{name}_blowup', at=adt_pos, need_apertures=False, plane=plane,
+                            stop_at_turn=num_turns, use_individual_kicks=True)
+    mon = xc.EmittanceMonitor.install(line, name="monitor", at=adt_pos, stop_at_turn=num_turns)
+
+    line.build_tracker(_context=test_context)
+    if plane == 'H':
+        adt.calibrate_by_emittance(nemitt=nemitt_x)
+    else:
+        adt.calibrate_by_emittance(nemitt=nemitt_y)
+
+    part_init = xp.generate_matched_gaussian_bunch(num_particles=int(num_part/5), total_intensity_particles=1.6e11,
+                                                   nemitt_x=nemitt_x, nemitt_y=nemitt_y, sigma_z=7.55e-2, line=line)
+
+    adt.activate()
+    for _ in range(2):
+        part = part_init.copy()
+        line.track(part, num_turns=num_turns, with_progress=1)
+        part.move() # Ensure particles are back on CPU context
+        mon2 = mon.copy()
+        mon2.move()  # Ensure monitor is back on CPU context
+
+        assert np.unique(part.state) == np.array([1])  # Sanity check for test
+        assert np.all(mon2.count == int(num_part/5) * np.ones(num_turns))  # Ensure no new particles added
+
+        # Reset monitor for next tracking
+        mon.reset()

@@ -29,7 +29,7 @@ def test_line_accessor(beam, test_context):
     # Structural edits on a full LHC line are intentionally performed on CPU.
     # Repeated insertion into a 100k-element device buffer is prohibitively
     # expensive and is not representative of the supported workflow.
-    env = xt.load(path / f'sequence_lhc_run3_b{beam}.json')
+    env = xt.load(path / f'sequence_lhc_run3_b{beam}.json.gz')
     line = env[f'lhcb{beam}']
     colldb = xc.CollimatorDatabase.from_yaml(path / 'colldb_lhc_run3.yaml', beam=beam)
     assert str(line.xcoll.collimators) == ''

@@ -29,17 +29,17 @@ def generate_pencil_on_collimator(line, name, num_particles, *, side='+-', penci
     kwargs.setdefault('_context', coll._buffer.context)
 
     num_particles = int(num_particles)
-    tt = line.get_table()
-    if _capacity is None and len(tt.rows.match(
-            element_type='Fluka.*|Geant4.*')) > 0:
-        _capacity = 5*num_particles
+    if _capacity is None and _longitudinal_coords is None:
+        types = set(line.tracker._tracker_data_base._line_table.element_type)
+        if any(t.startswith(('Fluka', 'Geant4')) for t in types):
+            _capacity = 5*num_particles
 
-    # Define the plane
-    angle = coll.angle
-    if abs(np.mod(angle-90,180)-90) < 1e-6:
+    # Define the plane (angles and tolerance in radians)
+    angle = coll.angle_rad
+    if abs(np.mod(angle-np.pi/2, np.pi)-np.pi/2) < np.deg2rad(1e-6):
         plane = 'x'
         transv_plane = 'y'
-    elif abs(np.mod(angle,180)-90) < 1e-6:
+    elif abs(np.mod(angle, np.pi)-np.pi/2) < np.deg2rad(1e-6):
         plane = 'y'
         transv_plane = 'x'
     else:
@@ -103,35 +103,60 @@ def generate_pencil_on_collimator(line, name, num_particles, *, side='+-', penci
             assert part.start_tracking_at_element == part_min.start_tracking_at_element
             return part
 
-    pencil, p_pencil, transverse_norm, p_transverse_norm, is_converging, at_element = \
+    pencil, p_pencil, transverse_norm, p_transverse_norm, match_at_exit, match_at_element, tw_at_s = \
                     _generate_4D_pencil_one_jaw(line, name, num_particles, plane, side,
                                                 impact_parameter, pencil_spread, twiss, **kwargs)
 
+    # Reuse local optics unless the caller overrides particle-building options.
+    if len(tw_at_s.s) == 1 and kwargs.keys() <= {'method'} and (
+            kwargs.get('method', tw_at_s.method) == tw_at_s.method):
+        tw_init = tw_at_s.get_twiss_init(at_element=0)
+        kwargs = dict(kwargs, W_matrix=tw_init.W_matrix, particle_on_co=tw_init.particle_on_co)
+
     # Build the particles
+    context = kwargs.get('_context', None)
     if plane == 'x':
         part = line.build_particles(
                 x=pencil, px=p_pencil, y_norm=transverse_norm, py_norm=p_transverse_norm,
                 zeta=zeta, delta=delta, nemitt_x=coll.reference_optics.nemitt_x, nemitt_y=coll.reference_optics.nemitt_y,
-                at_element=at_element, _capacity=_capacity, **kwargs)
+                at_element=match_at_element, _capacity=_capacity, _context=context,
+                **kwargs)
     else:
         part = line.build_particles(
                 x_norm=transverse_norm, px_norm=p_transverse_norm, y=pencil, py=p_pencil,
                 zeta=zeta, delta=delta, nemitt_x=coll.reference_optics.nemitt_x, nemitt_y=coll.reference_optics.nemitt_y,
-                at_element=at_element, _capacity=_capacity, **kwargs)
+                at_element=match_at_element, _capacity=_capacity, _context=context,
+                **kwargs)
 
     part._init_random_number_generator()
 
-    if not is_converging:
-        dri = xt.Drift(length=-coll.length, _context=kwargs.get('_context', None))
+    if match_at_exit:
+        dri = xt.Drift(length=-coll.length, _context=context)
         dri.track(part)
-        part.start_tracking_at_element -= 1
-        part.at_element -= 1
+        entrance_index = line.element_names.index(name)
+        part.start_tracking_at_element = entrance_index
+        part.at_element -= match_at_element - entrance_index
 
     return part
 
 
-def generate_delta_from_dispersion(line, at_element, *, plane, position_mm, nemitt_x, nemitt_y,
+def generate_delta_from_dispersion(line, at_element, *, plane, position_mm,
+                                   nemitt_x=None, nemitt_y=None, gemitt_x=None, gemitt_y=None,
                                    twiss=None, betatron_cut=0, match_at_front=True):
+    """Generate momentum offsets using the optics at the selected element face.
+
+    Supply one emittance per transverse mode, in normalised or geometric units.
+    """
+    from .optics import _validate_positive_real
+    emittances = {}
+    for mode, nemitt, gemitt in (('x', nemitt_x, gemitt_x), ('y', nemitt_y, gemitt_y)):
+        if nemitt is not None and gemitt is not None:
+            raise ValueError(f'Cannot provide both nemitt_{mode} and gemitt_{mode}.')
+        if nemitt is None and gemitt is None:
+            raise ValueError(f'Provide nemitt_{mode} or gemitt_{mode}.')
+        key, value = ((f'nemitt_{mode}', nemitt) if gemitt is None
+                      else (f'gemitt_{mode}', gemitt))
+        emittances[key] = _validate_positive_real(value, key)
     if line.tracker is None:
         raise ValueError("Need to build tracker first!")
     if not hasattr(betatron_cut, '__iter__'):
@@ -147,11 +172,14 @@ def generate_delta_from_dispersion(line, at_element, *, plane, position_mm, nemi
     if twiss is None:
         twiss = line.twiss()
 
-    beam_sizes = twiss.get_beam_covariance(nemitt_x=nemitt_x, nemitt_y=nemitt_y)
-    beam_sizes = beam_sizes.rows[at_element:f'{at_element}>>1'][f'sigma_{plane}']
-    sigma = beam_sizes[0] if match_at_front else beam_sizes[1]
-    delta  = (position_mm - betatron_cut*sigma - twiss.rows[at_element][plane])
-    delta /= twiss.rows[at_element][f'd{plane}']
+    # Do not pass new keywords on the legacy normalised-only path.
+    beam_sizes = twiss.get_beam_covariance(**emittances)
+    rows = slice(at_element, f'{at_element}>>1')
+    face = 0 if match_at_front else 1
+    sigma = beam_sizes.rows[rows][f'sigma_{plane}'][face]
+    local = twiss.rows[rows]
+    delta = (position_mm - betatron_cut*sigma - local[plane][face])
+    delta /= local[f'd{plane}'][face]
 
     return delta
 
@@ -159,7 +187,6 @@ def generate_delta_from_dispersion(line, at_element, *, plane, position_mm, nemi
 def _generate_4D_pencil_one_jaw(line, name, num_particles, plane, side, impact_parameter,
                                 pencil_spread, twiss=None, **kwargs):
     coll = line[name]
-    beam_sizes = twiss.get_beam_covariance(nemitt_x=coll.reference_optics.nemitt_x, nemitt_y=coll.reference_optics.nemitt_y)
 
     # Is it converging or diverging?
     # TODO: dispersion might change this
@@ -173,7 +200,7 @@ def _generate_4D_pencil_one_jaw(line, name, num_particles, plane, side, impact_p
             pencil_pos = coll.jaw_U + impact_parameter
         else:
             betatron_angle = coll.gap_L * divergence
-            is_converging = coll.tilt_L + tolerance_tilt >= betatron_angle
+            is_converging = coll.tilt_L_rad + tolerance_tilt >= betatron_angle
             print(f"Left jaw of collimator {name} is {'con' if is_converging else 'di'}verging.")
             if is_converging:
                 pencil_pos = coll.jaw_LU + impact_parameter
@@ -186,7 +213,7 @@ def _generate_4D_pencil_one_jaw(line, name, num_particles, plane, side, impact_p
             pencil_pos = coll.jaw_U - impact_parameter
         else:
             betatron_angle = coll.gap_R * divergence
-            is_converging = coll.tilt_R - tolerance_tilt <= betatron_angle
+            is_converging = coll.tilt_R_rad - tolerance_tilt <= betatron_angle
             print(f"Right jaw of collimator {name} is {'con' if is_converging else 'di'}verging.")
             if is_converging:
                 pencil_pos = coll.jaw_RU - impact_parameter
@@ -197,29 +224,32 @@ def _generate_4D_pencil_one_jaw(line, name, num_particles, plane, side, impact_p
 
     if is_converging:
         # pencil at front of jaw
-        sigma = beam_sizes.rows[name:f'{name}>>1'][f'sigma_{plane}'][0]
         tw_at_s = twiss.rows[name]
-        at_element = name
+        match_at_element = line.element_names.index(name)
     else:
         # pencil at back of jaw
-        sigma = beam_sizes.rows[name:f'{name}>>1'][f'sigma_{plane}'][1]
         tw_at_s = twiss.rows[f'{name}>>1']
-        at_element = line.element_names[line.element_names.index(name)+1]
+        # Xpart interprets string element names as regular expressions. Use the
+        # index here, since a following drift can have a name such as ||drift_1.
+        match_at_element = line.element_names.index(name) + 1
 
+    beam_sizes = tw_at_s.get_beam_covariance(nemitt_x=coll.reference_optics.nemitt_x,
+                                             nemitt_y=coll.reference_optics.nemitt_y)
+    sigma = beam_sizes[f'sigma_{plane}'][0]
     dr_sigmas = pencil_spread/sigma
 
     # Collimator plane: generate pencil distribution
     pencil, p_pencil = xp.generate_2D_pencil_with_absolute_cut(
                         num_particles, plane=plane, absolute_cut=pencil_pos, line=line,
                         dr_sigmas=dr_sigmas, nemitt_x=coll.reference_optics.nemitt_x, nemitt_y=coll.reference_optics.nemitt_y,
-                        at_element=at_element, side=side, twiss=tw_at_s, **kwargs
+                        at_element=match_at_element, side=side, twiss=tw_at_s, **kwargs
                        )
 
     # Other plane: generate gaussian distribution in normalized coordinates
     transverse_norm   = np.random.normal(size=num_particles)
     p_transverse_norm = np.random.normal(size=num_particles)
 
-    return pencil, p_pencil, transverse_norm, p_transverse_norm, is_converging, at_element
+    return pencil, p_pencil, transverse_norm, p_transverse_norm, not is_converging, match_at_element, tw_at_s
 
 
 def _generate_longitudinal_dist(line, num_particles, sigma_z, longitudinal):

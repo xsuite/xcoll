@@ -161,7 +161,7 @@ def test_install_single_existing_marker(beam, aper):
     aperture = None
     need_apertures = aper is not None
     if aper == 'auto' or (aper is not None and aper.endswith('_ref_aper')):
-        env = xt.load(path / f'sequence_lhc_run3_b{beam}.json')
+        env = xt.load(path / f'sequence_lhc_run3_b{beam}.json.gz')
         if aper == 'single_ref_aper':
             aperture = 'tcp.b6l7.b1_aper' if beam == 1 else 'tcp.b6r7.b2_aper'
         elif aper == 'both_ref_aper':
@@ -170,7 +170,7 @@ def test_install_single_existing_marker(beam, aper):
             else:
                 aperture = ['tcp.b6r7.b2_aper', 'tcp.d6r7.b2_aper']
     else:
-        env = xt.load(path / f'sequence_lhc_run3_b{beam}_no_aper.json')
+        env = xt.load(path / f'sequence_lhc_run3_b{beam}_no_aper.json.gz')
         if aper == 'single':
             aperture = xt.LimitEllipse(a=0.01, b=0.01)
         elif aper == 'both':
@@ -184,13 +184,8 @@ def test_install_single_existing_marker(beam, aper):
     assert not isinstance(line[name], xc.BlackAbsorber)
     tt = line.get_table()
     pos_centre = tt['s', name] + line[name].length/2
-    coll = xc.BlackAbsorber(length=0.6, angle=127.5)
-    line.xcoll.collimators.install(
-                            name,
-                            coll,
-                            apertures=aperture,
-                            need_apertures=need_apertures
-                        )
+    coll = xc.BlackAbsorber(length=0.6, angle_rad=np.deg2rad(127.5))
+    line.xcoll.collimators.install(name, coll, apertures=aperture, need_apertures=need_apertures)
     assert np.isclose(line[name].length, 0.6)
     assert np.isclose(pos_centre - line[name].length/2,
                       line.get_table()['s', name])
@@ -204,28 +199,30 @@ def test_install_single_existing_marker(beam, aper):
     # Test normal collimator
     name = 'tcp.d6l7.b1' if beam == 1 else 'tcp.d6r7.b2'
     assert not isinstance(line[name], xc.EverestCollimator)
-    # We will give the Drift at the location of the collimator a length
-    # (and subtract that from the drifts before and after), to test the correct placement
+    # Make the placeholder shorter than the installed collimator to test
+    # the fallback insertion, independently of its original length.
+    # Redistribute the difference symmetrically to preserve its centre.
     tab = line.get_table()
     existing_length = 0.12
-    line[name].length += existing_length
+    delta_length = existing_length - line[name].length
+    line[name].length = existing_length
     idx = tab.rows.indices[[name]][0]
     while True:
         idx -= 1
         if tab.element_type[idx].startswith('Drift'):
-            assert line[idx].length > existing_length/2
-            line[idx].length -= existing_length/2
+            assert line[idx].length > delta_length/2
+            line[idx].length -= delta_length/2
             break
     idx = tab.rows.indices[[name]][0]
     while True:
         idx += 1
         if tab.element_type[idx].startswith('Drift'):
-            assert line[idx].length > existing_length/2
-            line[idx].length -= existing_length/2
+            assert line[idx].length > delta_length/2
+            line[idx].length -= delta_length/2
             break
     tt = line.get_table()
     pos_centre = tt['s', name] + line[name].length/2
-    coll = xc.EverestCollimator(length=0.6, angle=90,
+    coll = xc.EverestCollimator(length=0.6, angle_rad=np.deg2rad(90), _context=test_context,
                                 material=xc.materials.MolybdenumGraphite)
     line.xcoll.collimators.install(
                             name,
@@ -250,21 +247,16 @@ def test_install_single_existing_marker(beam, aper):
 @pytest.mark.xcother
 @pytest.mark.parametrize("beam", [1, 2], ids=["B1", "B2"])
 def test_install_single_no_marker(beam):
-    env = xt.load(path / f'sequence_lhc_run3_b{beam}.json')
+    env = xt.load(path / f'sequence_lhc_run3_b{beam}.json.gz')
     line = env[f'lhcb{beam}']
     machine_length = line.get_length()
 
     # Test absorber
     name = 'test_absorber'
     assert name not in line.element_names
-    coll = xc.BlackAbsorber(length=1.738, angle=127.5)
-    line.xcoll.collimators.install(
-                                name,
-                                coll,
-                                at=12.4,
-                                need_apertures=True,
-                                apertures=xt.LimitEllipse(0.4, 0.4)
-                            )
+    coll = xc.BlackAbsorber(length=1.738, angle_rad=np.deg2rad(127.5))
+    line.xcoll.collimators.install(name, coll, at=12.4, need_apertures=True,
+                             apertures=xt.LimitEllipse(0.4, 0.4))
     assert name in line.element_names
     assert np.isclose(line[name].length, 1.738)
     assert np.isclose(line.get_table()['s', name], 12.4)

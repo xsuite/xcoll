@@ -3,12 +3,16 @@
 No pytest dependency: these helpers can be used against either Xcoll checkout.
 """
 from pathlib import Path
-import hashlib
 import numpy as np
 import xobjects as xo
 import xpart as xp
 import xtrack as xt
 import xcoll as xc
+
+try:
+    from .input_hashes import lhc_input_hashes
+except ImportError:
+    from input_hashes import lhc_input_hashes
 
 COORD_SEED = 20261109
 PARTICLE_SEED = 13579
@@ -80,10 +84,9 @@ def build_lhc(data=DEFAULT_DATA, beam=1, crystals=False, context=None,
               energy_gev=None):
     """Prepare real Run 3 optics on CPU. Reuse this line across particle counts."""
     data = Path(data)
-    sequence = data / f'sequence_lhc_run3_b{beam}.json'
+    sequence = data / f'sequence_lhc_run3_b{beam}.json.gz'
     database = data / 'colldb_lhc_run3_ir7.yaml'
-    hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-              for p in (sequence, database)}
+    hashes = lhc_input_hashes(sequence, database)
     env = xt.load(sequence)
     line = env[f'lhcb{beam}']
     if energy_gev is not None:

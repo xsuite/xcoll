@@ -53,8 +53,8 @@ and reference; particle counts, turns, interpolation and record capacity then
 come from the selected reference cases. The PR workflow reads the accepted
 reference and validation tools from a pinned main checkout, independently
 of the candidate's tested merge/base SHA. CI never generates a reference.
-XCOLL_EVEREST_PHYSICS_CHECKOUT selects the candidate source/data checkout
-when the test harness lives in a different checkout.
+XCOLL_EVEREST_PHYSICS_CHECKOUT selects the candidate source checkout.
+Test data comes from the test harness, independently of the package location.
 
 For a permanent reference, generate from a validated commit (macOS or Linux),
 inspect and review the results, then copy the entire reference directory
@@ -105,6 +105,7 @@ from xcoll.interaction_record.interaction_record import (
 
 WORKLOAD_VERSION = 5
 DEFAULT_REFERENCE = DEFAULT_DATA / 'everest_physics_reference'
+DEFAULT_PHYSICS_DATA = DEFAULT_DATA / 'everest_physics_inputs'
 ELEMENT_ENERGIES = (26, 450, 7000)
 LHC_ENERGIES = (450, 7000)
 DEPENDENCIES = ('xobjects', 'xtrack', 'xpart', 'xdeps', 'numpy', 'scipy', 'pandas')
@@ -113,6 +114,7 @@ PROVENANCE_FIELDS = ('python', 'deps', 'platform')
 
 def environment_metadata():
     deps = {p: metadata.version(p) for p in DEPENDENCIES}
+    deps['xcoll'] = xc.__version__
     for package in ('xfields', 'xsuite'):
         try:
             deps[package] = metadata.version(package)
@@ -129,12 +131,40 @@ def environment_differences(ref, candidate):
             for key in PROVENANCE_FIELDS if ref.get(key) != candidate.get(key)]
 
 
+def _file_fingerprints(info):
+    raw = info.get('hashes', {})
+    semantic = info.get('semantic_hashes')
+    version = info.get('semantic_hash_version')
+    if not isinstance(raw, dict) or any(
+            not isinstance(v, str) or not re.fullmatch(r'[0-9a-f]{64}', v)
+            for v in raw.values()):
+        raise ValueError('Invalid raw file fingerprints')
+    if 'semantic_hashes' in info or 'semantic_hash_version' in info:
+        if (type(version) is not int or version < 1 or not raw
+                or not isinstance(semantic, dict) or raw.keys() != semantic.keys()
+                or any(not isinstance(v, str) or not re.fullmatch(r'[0-9a-f]{64}', v)
+                       for v in semantic.values())):
+            raise ValueError('Invalid semantic file fingerprints')
+    return raw, semantic, version
+
+
 def assert_compatible(ref, candidate):
-    ignored = {'sha', *PROVENANCE_FIELDS}
+    ignored = {'sha', *PROVENANCE_FIELDS, 'hashes', 'semantic_hashes', 'semantic_hash_version'}
     a = {k:v for k,v in ref.items() if k not in ignored}
     b = {k:v for k,v in candidate.items() if k not in ignored}
-    if a != b:
-        raise ValueError(f'Incompatible physical inputs for {ref.get("case")}:\n{a}\n{b}')
+    raw_a, sem_a, version_a = _file_fingerprints(ref)
+    raw_b, sem_b, version_b = _file_fingerprints(candidate)
+    # Only compare semantic fingerprints from the same explicitly versioned
+    # canonicaliser. Older references and other versions fall back to raw.
+    same_version = version_a is not None and version_a == version_b
+    files_a, files_b = (sem_a, sem_b) if same_version else (raw_a, raw_b)
+    if a != b or files_a != files_b or ('hashes' in ref) != ('hashes' in candidate):
+        raise ValueError(f'Incompatible physical inputs for {ref.get("case")}:\n'
+                         f'{a}\n{b}\nFile fingerprints: {files_a} -> {files_b} '
+                         f'(semantic versions {version_a}, {version_b})')
+    if same_version and raw_a != raw_b:
+        print(f'{ref.get("case")}: equivalent semantic inputs; raw file hashes differ '
+              f'(informational): {raw_a} -> {raw_b}')
 
 
 def lhc_start_names(line, initial):
@@ -175,8 +205,12 @@ def case_specs(args):
                 yield case_id(family, energy), dict(family=family, energy_gev=energy)
 
 
-def load_manifest(path, *, version=WORKLOAD_VERSION):
-    """Validate inventory and provenance before a test or comparison starts."""
+def load_manifest(path, *, version=WORKLOAD_VERSION, allow_installed=False):
+    """Validate inventory and provenance before a test or comparison starts.
+
+    Set allow_installed=True to skip the SHA check for candidate results from
+    installed packages. Accepted references still require a Git SHA.
+    """
     path = Path(path)
     manifest = json.loads((path / 'reference.json').read_text())
     cases = manifest.get('cases')
@@ -185,7 +219,8 @@ def load_manifest(path, *, version=WORKLOAD_VERSION):
             or not isinstance(cases, list) or not cases
             or any(not isinstance(c, str) or Path(c).name != c for c in cases)
             or len(set(cases)) != len(cases)
-            or not re.fullmatch(r'[0-9a-f]{40}', str(manifest.get('sha', '')))):
+            or (not allow_installed
+                and not re.fullmatch(r'[0-9a-f]{40}', str(manifest.get('sha', ''))))):
         raise ValueError(f'Invalid reference manifest in {path}')
     actual = {p.stem for p in path.glob('*.npz')}
     if set(cases) != actual:
@@ -283,11 +318,12 @@ def _collect(args, *, allow_dirty=False, context=None):
                          'Set PYTHONPATH to the selected checkout.')
     def git(*a):
         return subprocess.check_output(['git','-C',str(root),*a], text=True).strip()
-    if not allow_dirty:
+    has_git = (root / '.git').exists()
+    if has_git and not allow_dirty:
         initial_status = git('status', '--porcelain')
         if initial_status:
             raise SystemExit('Physics comparison requires a clean checkout.')
-    sha = git('rev-parse','HEAD')
+    sha = git('rev-parse','HEAD') if has_git else None
     provenance = environment_metadata()
     out = args.output.resolve()
     out.mkdir(parents=True,exist_ok=True)
@@ -309,7 +345,7 @@ def _collect(args, *, allow_dirty=False, context=None):
     for case, spec in specs:
         family = spec['family']
         energy = spec['energy_gev']
-        print(f'Collecting {case} on {sha[:12]}', flush=True)
+        print(f'Collecting {case} on {str(sha)[:12]}', flush=True)
         source_info = None
         if input_reference is not None:
             source_info = snapshot_info(input_reference, case, input_manifest)
@@ -330,7 +366,7 @@ def _collect(args, *, allow_dirty=False, context=None):
                 p = make_lhc_pencil(line, tw, n, beam, plane)
                 initial = initial_snapshot(p, n)
             p = restore_initial(initial, n, cpu)
-            info.update(hashes=hashes, turns=turns, interpolation=interpolation,
+            info.update(**hashes, turns=turns, interpolation=interpolation,
                         start_names=lhc_start_names(line, initial),
                         input_sha256=initial_digest(initial, n),
                         p0c=float(initial['initial_p0c'][0]))
@@ -383,7 +419,7 @@ def _collect(args, *, allow_dirty=False, context=None):
                           deposited_energy=np.array(float(el._acc_ionisation_loss)))
             finally:
                 rec.stop(elements=[el])
-    if not allow_dirty:
+    if has_git and not allow_dirty:
         if (git('rev-parse', 'HEAD') != sha
                 or git('status', '--porcelain') != initial_status):
             raise SystemExit('Checkout changed during collection; discard these snapshots.')
@@ -407,10 +443,10 @@ def ks_screening_limit(n_ref, n_new, tolerance=0.02):
     return max(tolerance, 2.0 * np.sqrt(1/n_ref + 1/n_new))
 
 
-def compare(args, *, cases=None):
+def compare(args, *, cases=None, allow_installed=False):
     from scipy.stats import ks_2samp
     base, cand = args.base,args.candidate
-    ma, mb = load_manifest(base), load_manifest(cand)
+    ma, mb = load_manifest(base), load_manifest(cand, allow_installed=allow_installed)
     for difference in environment_differences(ma, mb):
         print(f'Environment difference (informational): {difference}')
     a_names={f'{c}.npz' for c in ma['cases']}
@@ -436,7 +472,7 @@ def compare(args, *, cases=None):
             aa, bb = a['state'] > 0, b['state'] > 0
             _, common_a, common_b = np.intersect1d(
                 ida, idb, assume_unique=True, return_indices=True)
-            print(f'\n{name}: {ia["sha"][:12]} → {ib["sha"][:12]} (N={n})')
+            print(f'\n{name}: {ia["sha"][:12]} → {str(ib["sha"])[:12]} (N={n})')
             def check(label, value, limit):
                 nonlocal failures
                 ok=np.isfinite(value) and value<=limit
@@ -609,7 +645,7 @@ def add_collect_options(parser):
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--input-reference', type=Path,
                         help='Replay stored initial particles and per-case settings from this reference')
-    parser.add_argument('--data',type=Path,default=DEFAULT_DATA)
+    parser.add_argument('--data',type=Path,default=DEFAULT_PHYSICS_DATA)
     parser.add_argument('--cases',nargs='+',choices=[*ELEMENT_CASES,'lhc'])
     parser.add_argument('--particles',type=int,default=100_000)
     parser.add_argument('--lhc-particles',type=int,default=12_000)

@@ -180,8 +180,8 @@ class Geant4Engine(BaseEngine):
             side = 2 if el._side == -1 else el._side
             jaw_L = 0.1 if el.jaw_L is None else el.jaw_L
             jaw_R = -0.1 if el.jaw_R is None else el.jaw_R
-            tilt_L = 0.0 if el.tilt_L is None else el.tilt_L
-            tilt_R = 0.0 if el.tilt_R is None else el.tilt_R
+            tilt_L = 0.0 if el.tilt_L_rad is None else el.tilt_L_rad
+            tilt_R = 0.0 if el.tilt_R_rad is None else el.tilt_R_rad
             jaw_L -= 1.e-9  # Correct for 1e-9 shift that is added in BDSIM
             jaw_R += 1.e-9  # Correct for 1e-9 shift that is added in BDSIM
             if jaw_L < jaw_R:
@@ -194,15 +194,15 @@ class Geant4Engine(BaseEngine):
                 xOffset = (jaw_L + jaw_R)/2
                 jaw_L -= xOffset
                 jaw_R -= xOffset
-                xOffset_temp = xOffset*np.cos(np.deg2rad(el.angle_L)) - yOffset*np.sin(np.deg2rad(el.angle_L))
-                yOffset = xOffset*np.sin(np.deg2rad(el.angle_L)) + yOffset*np.cos(np.deg2rad(el.angle_L))
+                xOffset_temp = xOffset*np.cos(el.angle_L_rad) - yOffset*np.sin(el.angle_L_rad)
+                yOffset = xOffset*np.sin(el.angle_L_rad) + yOffset*np.cos(el.angle_L_rad)
                 xOffset = xOffset_temp
             if jaw_R >= 0:
                 xOffset = (jaw_L + jaw_R)/2
                 jaw_L -= xOffset
                 jaw_R -= xOffset
-                xOffset_temp = xOffset*np.cos(np.deg2rad(el.angle_R)) - yOffset*np.sin(np.deg2rad(el.angle_R))
-                yOffset = xOffset*np.sin(np.deg2rad(el.angle_R)) + yOffset*np.cos(np.deg2rad(el.angle_R))
+                xOffset_temp = xOffset*np.cos(el.angle_R_rad) - yOffset*np.sin(el.angle_R_rad)
+                yOffset = xOffset*np.sin(el.angle_R_rad) + yOffset*np.cos(el.angle_R_rad)
                 xOffset = xOffset_temp
             tip_material = ''
             tip_thickness = 0
@@ -223,8 +223,8 @@ class Geant4Engine(BaseEngine):
                     shift = (jaw_L + jaw_R)/2
                     jaw_L -= shift
                     jaw_R -= shift
-                    xOffset += shift*np.cos(np.deg2rad(el.angle))
-                    yOffset += shift*np.sin(np.deg2rad(el.angle))
+                    xOffset += shift*np.cos(el.angle_rad)
+                    yOffset += shift*np.sin(el.angle_rad)
                 try:
                     horizontal_width = self._tip_horizontal_width(el, jaw_L, jaw_R, side,
                                                                   tilt_L, tilt_R)
@@ -234,7 +234,7 @@ class Geant4Engine(BaseEngine):
             self._g4link.addCollimator(f'{el.geant4_id}', el.material.geant4_name,
                                        tip_material, tip_thickness, el.length,
                                        apertureLeft=jaw_L, apertureRight=-jaw_R,
-                                       rotation=np.deg2rad(el.angle),
+                                       rotation=el.angle_rad,
                                        xOffset=xOffset, yOffset=yOffset, side=side,
                                        jawTiltLeft=tilt_L, jawTiltRight=tilt_R,
                                        taperAngle=0,  # BDSIM calculates it from length and tipLength
@@ -341,10 +341,12 @@ class Geant4Engine(BaseEngine):
                 self._print(f"Warning: Length of {name} differs from input file "
                         + f"({ee.length} vs {input_dict[name]['length']})! Overwritten.")
                 ee.length = input_dict[name]['length']
-            if not np.isclose(ee.angle, input_dict[name]['angle'], atol=1e-9):
+            # Legacy Xcoll headers store `angle` in degrees.
+            input_angle = np.deg2rad(input_dict[name]['angle'])
+            if not np.isclose(ee.angle_rad, input_angle, atol=np.deg2rad(1e-9)):
                 self._print(f"Warning: Angle of {name} differs from input file "
-                        + f"({ee.angle} vs {input_dict[name]['angle']})! Overwritten.")
-                ee.angle = input_dict[name]['angle']
+                        + f"({ee.angle_rad} vs {input_angle}) rad! Overwritten.")
+                ee.angle_rad = input_angle
             if ee.material.geant4_name != input_dict[name]['material'] \
             and ee.material.name != input_dict[name]['material']:
                 raise ValueError(f"Material of {name} differs from input file "
@@ -412,11 +414,11 @@ class Geant4Engine(BaseEngine):
             tilt = input_dict[name]['tilt']
             if not hasattr(tilt, '__iter__'):
                 tilt = [tilt, -tilt]
-            if ee.side != 'right' and not np.isclose(ee.tilt_L, tilt[0], atol=1e-9):
+            if ee.side != 'right' and not np.isclose(ee.tilt_L_rad, tilt[0], atol=1e-9):
                 self._print(f"Warning: Tilt_L of {name} differs from input file "
-                        + f"({ee.tilt_L} vs {tilt[0]})! Overwritten.")
-                ee.tilt_L = tilt[0]
-            if ee.side != 'left' and not np.isclose(ee.tilt_R, tilt[1], atol=1e-9):
+                        + f"({ee.tilt_L_rad} vs {tilt[0]})! Overwritten.")
+                ee.tilt_L_rad = tilt[0]
+            if ee.side != 'left' and not np.isclose(ee.tilt_R_rad, tilt[1], atol=1e-9):
                 self._print(f"Warning: Tilt_R of {name} differs from input file "
-                        + f"({ee.tilt_R} vs {tilt[1]})! Overwritten.")
-                ee.tilt_R = tilt[1]
+                        + f"({ee.tilt_R_rad} vs {tilt[1]})! Overwritten.")
+                ee.tilt_R_rad = tilt[1]

@@ -25,13 +25,27 @@ class FlukaWrapper(BaseWrapper):
     _particle_names_meta = fluka_names_meta
 
     @property
+    def lib_dir(self):
+        return self._interface_cls._lib_dir
+
+    @property
+    def flukaio_lib(self):
+        """Installed linker archive, without initialising the FLUKA interface."""
+        path = self.lib_dir / 'libflukaio.a'
+        return path if path.is_file() else None
+
+    def _lazy_load_engine(self):
+        self.interface._assert_fedb_metadata_current()
+        super()._lazy_load_engine()
+
+    @property
     def assemblies(self):
-        self._lazy_load_interface()
+        self.interface._assert_fedb_metadata_current()
         return FlukaAssemblyAccessor()
 
     @property
     def prototypes(self):
-        self._lazy_load_interface()
+        self.interface._assert_fedb_metadata_current()
         return FlukaPrototypeAccessor()
 
     @property
