@@ -3,7 +3,7 @@
 # Copyright (c) CERN, 2025.                 #
 # ######################################### #
 
-from ..xoconstants import Constants, constant, group
+from ..xaux.xoconstants import Constants, constant, group
 
 class XcollParticleStates(Constants):
     _category_ = "particle_state" # auto-plural -> "particle_states"

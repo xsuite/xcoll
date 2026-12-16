@@ -3,11 +3,8 @@
 # Copyright (c) CERN, 2026.                 #
 # ######################################### #
 
-try:
-    from xaux import FsPath, ranID, count_required_arguments
-except (ImportError, ModuleNotFoundError):
-    from .fspath import FsPath
-    from .other import ranID, count_required_arguments
+from .fs import FsPath
+from .other import ranID, count_required_arguments
 from .constructor import (
     track_construction,
     skip_if_being_constructed,

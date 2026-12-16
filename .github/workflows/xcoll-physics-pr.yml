@@ -181,7 +181,7 @@ jobs:
               cmd = [sys.executable, '-m', 'pip', 'install', '--dry-run',
                      '--ignore-installed', '--report', str(report),
                      '--only-binary=xsuite', '-c', str(constraints),
-                     '-e', '.[tests,benchmarks]', 'cython', 'xaux', *sorted(core)]
+                     '-e', '.[tests,benchmarks]', 'cython', *sorted(core)]
               if with_xsuite:
                   cmd.append('xsuite')
               result = subprocess.run(cmd, stdout=subprocess.PIPE,

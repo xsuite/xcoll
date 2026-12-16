@@ -3,7 +3,7 @@
 # Copyright (c) CERN, 2025.                 #
 # ######################################### #
 
-from ...xoconstants import Constants, constant
+from ...xaux.xoconstants import Constants, constant
 
 
 class Geant4Masses(Constants):

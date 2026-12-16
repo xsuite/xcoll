@@ -327,7 +327,7 @@ class FlukaPrototype:
         with interface._locked_fedb(write=True):
             fedb = interface.fedb
             target = fedb / "prototypes" / f"{self.fedb_series}_{self.fedb_tag}.inp"
-            if path != target:
+            if path.resolve() != target.resolve():
                 _atomic_copy(path, target)
             meta = fedb / "metadata" / f'{self.fedb_series}_{self.fedb_tag}.inp.json'
             _atomic_json_dump(self.to_dict(), meta, indent=4, cls=xo.JEncoder)
@@ -739,7 +739,7 @@ class FlukaAssembly(FlukaPrototype):
         with interface._locked_fedb(write=True):
             fedb = interface.fedb
             target = fedb / "assemblies" / f"{self.fedb_series}_{self.fedb_tag}.lbp"
-            if path != target:
+            if path.resolve() != target.resolve():
                 _atomic_copy(path, target)
             dct = self.to_dict()
             # Remove fluka_name for previously auto-generated material,

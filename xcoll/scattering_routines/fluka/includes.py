@@ -81,7 +81,7 @@ def get_include_files(particle_ref, include_files=None, *, verbose=True,
     for ff in this_include_files:
         if not ff.exists():
             raise FileNotFoundError(f"Include file not found: {ff}.")
-        elif ff.parent != FsPath.cwd():
+        elif ff.parent.resolve() != FsPath.cwd().resolve():
             ff.copy_to(FsPath.cwd(), method='mount')
     return this_include_files, kwargs
 

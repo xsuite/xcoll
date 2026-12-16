@@ -6,7 +6,7 @@
 import re
 import pytest
 
-from xcoll.xoconstants import (Constants, constant, group, ConstantSpec, GroupSpec, _IntMixin,
+from xcoll.xaux.xoconstants import (Constants, constant, group, ConstantSpec, GroupSpec, _IntMixin,
                                _FloatMixin, _TupleMixin, _XO_CONST_GLOBAL_NAME_REG,
                                _XO_CONST_GLOBAL_UNIQUE_VALUE_REG, _XO_CONST_GLOBAL_TYPE_REG,
                                _XO_CONST_GLOBAL_COUNT_REG)
