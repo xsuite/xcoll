@@ -101,13 +101,57 @@ def test_eos_version_and_oldfind_lazy(monkeypatch):
 
 
 @pytest.mark.parametrize('message', [b'failed to stat', b'error: failed to stat.',
+                                     b'error: failed to stat /eos/user/a/missing',
                                      b'No such file or directory'])
-def test_eos_missing_legacy_and_new(monkeypatch, message):
+@pytest.mark.parametrize('stream', ['stdout', 'stderr'])
+def test_eos_missing_legacy_and_new(monkeypatch, message, stream):
     monkeypatch.setitem(eos_methods.__dict__, '_eoscmd_installed', True)
     monkeypatch.setitem(eos_methods.__dict__, '_eos_mounted', False)
-    monkeypatch.setattr(eos_methods, 'run', lambda *a, **k: CompletedProcess(a[0], 1, b'', message))
+    monkeypatch.setattr(fs, '_skip_eos_software', False)
+    stdout = message if stream == 'stdout' else b''
+    stderr = message if stream == 'stderr' else b''
+    monkeypatch.setattr(eos_methods, 'run',
+                        lambda *a, **k: CompletedProcess(a[0], 1, stdout, stderr))
     with pytest.raises(FileNotFoundError):
         eos_methods._get_type(EosPath('/eos/user/a/missing'))
+
+
+@pytest.mark.parametrize('message', [
+    b'error: failed to stat /eos/user/a/other',
+    b'error: failed to stat /eos/user/a/missing: connection reset',
+    b'error: failed to stat /eos/user/a/missing: Permission denied',
+])
+def test_eos_stat_failure_is_not_missing(monkeypatch, message):
+    monkeypatch.setitem(eos_methods.__dict__, '_eoscmd_installed', True)
+    monkeypatch.setitem(eos_methods.__dict__, '_eos_mounted', False)
+    monkeypatch.setattr(fs, '_skip_eos_software', False)
+    monkeypatch.setattr(eos_methods, 'run',
+                        lambda *a, **k: CompletedProcess(a[0], 1, b'', message))
+    with pytest.raises(OSError) as exc:
+        eos_methods._get_type(EosPath('/eos/user/a/missing'))
+    assert not isinstance(exc.value, FileNotFoundError)
+    if b'Permission denied' in message:
+        assert isinstance(exc.value, PermissionError)
+
+
+@pytest.mark.parametrize('target', [
+    'relative_file.txt',
+    '/afs/cern.ch/user/a/xcoll-test/file.txt',
+    '/eos/home-a/xcoll-test/file.txt',
+])
+def test_eos_symlink_command(monkeypatch, target):
+    monkeypatch.setitem(eos_methods.__dict__, '_eoscmd_installed', True)
+    monkeypatch.setattr(fs, '_skip_eos_software', False)
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        return CompletedProcess(command, 0, b'', b'')
+
+    monkeypatch.setattr(eos_methods, 'run', run)
+    link = EosPath('/eos/user/a/xcoll-test/link')
+    link.symlink_to(target)
+    assert calls == [['eos', 'ln', link.eos_path, target]]
 
 
 @pytest.fixture

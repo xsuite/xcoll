@@ -123,11 +123,19 @@ def _run_eos(eos_cmds, mgm, _force=False, **kwargs):
                                                'operation not permitted')):
                 raise PermissionError(errno.EACCES, stderr)
             if _false_if_stderr_contains is not None:
-                # Old EOS clients sometimes print only "failed to stat".
-                # Never interpret a qualified failure (e.g. permission denied)
-                # or arbitrary connection errors as a missing file.
-                if (_false_if_stderr_contains.lower() in lower
-                        or (eos_cmds[1] == 'stat' and re.fullmatch(r'(?:error:\s*)?failed to stat[.!]?', lower))):
+                # EOS 5.5.8 can append the requested namespace path to
+                # "failed to stat". Match that path exactly, without accepting
+                # other qualifiers such as a connection or permission failure.
+                legacy_missing = False
+                if eos_cmds[1] == 'stat':
+                    prefix = re.match(r'(?:error:\s*)?failed to stat', error,
+                                      flags=re.IGNORECASE)
+                    if prefix is not None:
+                        suffix = error[prefix.end():]
+                        requested = ' ' + eos_cmds[-1]
+                        legacy_missing = suffix in ('', '.', '!', requested,
+                                                    requested + '.', requested + '!')
+                if _false_if_stderr_contains.lower() in lower or legacy_missing:
                     return True, False
             if _module._eos_mounted and not _force_eoscmd and eos_cmds[1] in ('stat', 'fileinfo'):
                 # We can retry with local FS
@@ -362,7 +370,9 @@ def _eos_rmdir(path, *args, **kwargs):
 
 def _eos_symlink_to(path, def_cls, target, target_is_directory=False, **kwargs):
     _assert_eos_accessible("Cannot create symlinks on EOS paths.")
-    success, result = _run_eos(['eos', 'ln', '-s', path.eos_path, str(target)],
+    # EOS ln creates symbolic links by default (unlike the POSIX ln).
+    # Do not use -f: an existing link must not be silently overwritten.
+    success, result = _run_eos(['eos', 'ln', path.eos_path, str(target)],
                                mgm=path.mgm, **kwargs)
     if success:
         return result

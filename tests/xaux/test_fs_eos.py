@@ -231,9 +231,10 @@ def test_instantiation_eos_access(test_user):
 
 
 @pytest.mark.skipif(EOS_CELL != "cern.ch", reason="This test is only valid for the CERN EOS instance.")
-def test_eos_components(test_user):
-    _file_rel = "example_eos_file_components.txt"
-    file_ref = (Path(_eos_test_path(test_user, skip=False)) / _file_rel).as_posix()
+def test_eos_components():
+    # This is a namespace parsing test, not a scratch-directory test.
+    # Use an independent canonical reference, regardless of mount aliases.
+    file_ref = "/eos/user/a/xcoll-test/example_eos_file_components.txt"
     this_path = EosPath(file_ref)
     assert isinstance(this_path, EosPath)
     files = [file_ref]
