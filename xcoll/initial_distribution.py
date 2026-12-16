@@ -7,7 +7,6 @@ import numpy as np
 from warnings import warn
 
 import xtrack as xt
-import xobjects as xo
 import xpart as xp
 
 from .beam_elements import collimator_classes, BaseCrystal
@@ -27,6 +26,7 @@ def generate_pencil_on_collimator(line, name, num_particles, *, side='+-', penci
         raise ValueError("Need to provide a valid collimator!")
     if not coll.optics_ready():
         raise ValueError("Need to assign optics to collimators before generating pencil distribution!")
+    kwargs.setdefault('_context', coll._buffer.context)
 
     num_particles = int(num_particles)
     if _capacity is None and _longitudinal_coords is None:
@@ -114,23 +114,24 @@ def generate_pencil_on_collimator(line, name, num_particles, *, side='+-', penci
         kwargs = dict(kwargs, W_matrix=tw_init.W_matrix, particle_on_co=tw_init.particle_on_co)
 
     # Build the particles
+    context = kwargs.get('_context', None)
     if plane == 'x':
         part = line.build_particles(
                 x=pencil, px=p_pencil, y_norm=transverse_norm, py_norm=p_transverse_norm,
                 zeta=zeta, delta=delta, nemitt_x=coll.reference_optics.nemitt_x, nemitt_y=coll.reference_optics.nemitt_y,
-                at_element=match_at_element, _capacity=_capacity, _context=coll._buffer.context,
+                at_element=match_at_element, _capacity=_capacity, _context=context,
                 **kwargs)
     else:
         part = line.build_particles(
                 x_norm=transverse_norm, px_norm=p_transverse_norm, y=pencil, py=p_pencil,
                 zeta=zeta, delta=delta, nemitt_x=coll.reference_optics.nemitt_x, nemitt_y=coll.reference_optics.nemitt_y,
-                at_element=match_at_element, _capacity=_capacity, _context=coll._buffer.context,
+                at_element=match_at_element, _capacity=_capacity, _context=context,
                 **kwargs)
 
     part._init_random_number_generator()
 
     if match_at_exit:
-        dri = xt.Drift(length=-coll.length)
+        dri = xt.Drift(length=-coll.length, _context=context)
         dri.track(part)
         entrance_index = line.element_names.index(name)
         part.start_tracking_at_element = entrance_index

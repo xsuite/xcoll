@@ -12,6 +12,7 @@ import xtrack as xt
 import xpart as xp
 import xcoll as xc
 from xpart.test_helpers import flaky_assertions, retry
+from xobjects.test_helpers import for_all_test_contexts
 
 
 path = Path(__file__).parent / 'data'
@@ -76,10 +77,8 @@ def test_diverging_pencil_without_apertures_starts_at_collimator(monkeypatch):
 
 # TODO:  we are not checking the angles of the pencil!
 
-# I feel like it does not make sense to test this on other contexts
-# @for_all_test_contexts(
-#     excluding=('ContextCupy', 'ContextPyopencl')  # Rutherford RNG not on GPU
-# )
+@pytest.mark.gpu
+@for_all_test_contexts(excluding=('ContextPyopencl',))
 @pytest.mark.xcother
 @pytest.mark.parametrize("beam, npart, impact_parameter, pencil_spread, "
                        + "longitudinal, longitudinal_betatron_cut", [
@@ -90,13 +89,17 @@ def test_diverging_pencil_without_apertures_starts_at_collimator(monkeypatch):
                         , ids=["B1_default", "B2_diff_spread", "B1_bucket"])#, "B2_matched"])
 @retry()
 def test_create_initial_distribution(beam, npart,impact_parameter, pencil_spread,
-                                     longitudinal, longitudinal_betatron_cut): #, test_context):
+                                     longitudinal, longitudinal_betatron_cut,
+                                     test_context):
     env = xt.load(path / f'sequence_lhc_run3_b{beam}.json.gz')
     line = env[f'lhcb{beam}']
     colldb = xc.CollimatorDatabase.from_yaml(path / f'colldb_lhc_run3_ir7.yaml',
                                                    beam=beam)
 
     colldb.install_everest_collimators(line=line)
+    # The line is only needed for optics and particle construction in this
+    # test. Keep the large LHC line on CPU; only the generated particles need
+    # to exercise the requested context.
     line.build_tracker()
     tw = line.twiss()
     line.xcoll.collimators.assign_optics(twiss=tw)
@@ -111,7 +114,8 @@ def test_create_initial_distribution(beam, npart,impact_parameter, pencil_spread
     part_conv = line.xcoll.collimators.generate_pencil(
         tcp_conv, npart, twiss=tw, pencil_spread=pencil_spread,
         impact_parameter=impact_parameter, longitudinal=longitudinal,
-        longitudinal_betatron_cut=longitudinal_betatron_cut)
+        longitudinal_betatron_cut=longitudinal_betatron_cut,
+        _context=test_context)
     assert np.unique(part_conv.at_element) == [line.element_names.index(tcp_conv)]
     assert part_conv.start_tracking_at_element == line.element_names.index(tcp_conv)
     part_norm_conv = tw.get_normalized_coordinates(part_conv, nemitt_x=3.5e-6, nemitt_y=3.5e-6)
@@ -156,7 +160,8 @@ def test_create_initial_distribution(beam, npart,impact_parameter, pencil_spread
         # assert p > 0.05
         pass     #  TODO: temporary hack; need to understand but distribution looks fine (though a bit shifted)
     elif longitudinal == 'bucket':
-        count,_ = np.histogram(part_conv.delta, bins=50)
+        delta = test_context.nparray_from_context_array(part_conv.delta)
+        count,_ = np.histogram(delta, bins=50)
         _, p = stats.kstest((count - np.mean(count))/np.std(count), 'norm')
         assert p > 0.05
 
@@ -166,13 +171,14 @@ def test_create_initial_distribution(beam, npart,impact_parameter, pencil_spread
     part_div = line.xcoll.collimators.generate_pencil(
         tcp_div, npart, twiss=tw, pencil_spread=pencil_spread,
         impact_parameter=impact_parameter, longitudinal=longitudinal,
-        longitudinal_betatron_cut=longitudinal_betatron_cut)
+        longitudinal_betatron_cut=longitudinal_betatron_cut,
+        _context=test_context)
     assert np.unique(part_div.at_element) == [line.element_names.index(tcp_div)]
     assert part_div.start_tracking_at_element == line.element_names.index(tcp_div)
     part_norm_div = tw.get_normalized_coordinates(part_div, nemitt_x=3.5e-6, nemitt_y=3.5e-6)
 
     coll_div = line[tcp_div]
-    drift = xt.Drift(length=coll_div.length)
+    drift = xt.Drift(length=coll_div.length, _context=test_context)
     drift.track(part_div)
     mask_div_L = part_div.y > 0
     mask_div_R = part_div.y < 0
@@ -213,6 +219,7 @@ def test_create_initial_distribution(beam, npart,impact_parameter, pencil_spread
         # assert p > 0.05
         pass     #  TODO: temporary hack; need to understand but distribution looks fine (though a bit shifted)
     elif longitudinal == 'bucket':
-        count,_ = np.histogram(part_div.delta, bins=50)
+        delta = test_context.nparray_from_context_array(part_div.delta)
+        count,_ = np.histogram(delta, bins=50)
         _, p = stats.kstest((count - np.mean(count))/np.std(count), 'norm')
         assert p > 0.05
