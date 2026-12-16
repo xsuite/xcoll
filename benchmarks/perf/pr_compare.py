@@ -11,6 +11,7 @@ import math
 from pathlib import Path
 
 from .compare_physics import compare_entry
+from .invalid_measurements import invalid_measurement
 from .metrics import load_config, workload
 from .rolling_physics import _read_baseline
 
@@ -49,7 +50,8 @@ def compare(base, candidate, scheduled=None, *, config=None):
     rows = []
     for name in sorted(left.keys() | right.keys()):
         a, b = left.get(name), right.get(name)
-        at, bt = _time(a), _time(b)
+        at = None if a is not None and invalid_measurement(a, config) else _time(a)
+        bt = None if b is not None and invalid_measurement(b, config) else _time(b)
         # The paired workflow already guarantees the same runner. Retain the
         # measured ratio even when it is not a like-for-like workload.
         delta = 100 * (bt / at - 1) if at is not None and bt is not None else None

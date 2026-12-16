@@ -3,7 +3,7 @@
 # Copyright (c) CERN, 2024.                 #
 # ######################################### #
 
-from ..xoconstants import Constants, constant, group
+from ..xaux.xoconstants import Constants, constant, group
 
 class XcollInteractions(Constants):
     _category_ = "interaction" # auto-plural -> "interactions"

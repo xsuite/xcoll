@@ -8,9 +8,12 @@ import os
 import sys
 from math import floor, log10
 from subprocess import run, PIPE
-from tempfile import TemporaryDirectory
+from contextlib import contextmanager
+
+from ...xaux.filelock import FileLock
 
 from ...package_env import BaseInterface
+from ...xaux.fileio import _atomic_copy
 from ...general import _pkg_root
 from ...xaux import FsPath, track_construction, temporary_cwd
 
@@ -25,16 +28,31 @@ class FlukaInterface(BaseInterface):
     _paths = {'fluka': 2, 'flukaserver': 1, 'linebuilder': 0}
     _optional_paths = {'flair': 1}
     _read_only_paths = {'fedb': 0}
+    _executables = {'fluka': 'rfluka', 'flukaserver': 'flukaserver', 'flair': 'flair'}
 
     def __init__(self):
         super().__init__()
+        self._fedb = FsPath(os.environ.get('XCOLL_FEDB_PATH', self.data_dir / 'fedb')).expanduser().absolute()
+        self._fedb_readonly = os.environ.get('XCOLL_FEDB_READONLY', '0') == '1'
+        self._fedb_lock = FileLock(str(self.fedb / '.xcoll.lock'), timeout=300)
         # Initialize the FEDB
         self._init_fedb()
-        self.save()
 
     @property
     def fedb(self):
-        return self.data_dir / 'fedb'
+        return self._fedb
+
+    @contextmanager
+    def _locked_fedb(self, write=False):
+        if self._fedb_readonly:
+            if write:
+                raise RuntimeError(f"The FEDB at {self.fedb} is configured read-only!")
+            yield
+        else:
+            self.fedb.mkdir(parents=True, exist_ok=True)
+            # The same lock is reentrant (import_fedb calls the file setters).
+            with self._fedb_lock:
+                yield
 
     @property
     def compiled(self):
@@ -46,6 +64,7 @@ class FlukaInterface(BaseInterface):
 
 
     def compile(self, flukaio_lib=None, flukaio_path=None, verbose=False):
+        self.lib_dir.mkdir(parents=True, exist_ok=True)
         # Check all dependencies
         self.assert_installed('make', verbose=verbose)
         self.assert_installed('cmake', verbose=verbose)
@@ -111,14 +130,8 @@ class FlukaInterface(BaseInterface):
                                 + "\n".join([f.as_posix() for f in flukaio_lib]))
                 flukaio_lib = flukaio_lib[0]
             flukaio_lib = FsPath(flukaio_lib).resolve()
-            if not flukaio_lib.exists():
+            if not flukaio_lib.is_file():
                 raise FileNotFoundError(f"Could not find FlukaIO library {flukaio_lib}!")
-
-            # Install the FlukaIO library so the xobjects FLUKA kernel can link -lflukaio
-            libname = flukaio_lib.name.replace('64', '').lower()
-            flukaio_lib.copy_to(self.lib_dir / libname, method='mount')
-            if verbose:
-                print(f"Installed FlukaIO archive in {self.lib_dir / libname}.")
 
             # Copy the FORTRAN source files to the temporary directory and compile it
             dest = (self.temp_dir / 'FORTRAN_src').resolve()
@@ -127,7 +140,7 @@ class FlukaInterface(BaseInterface):
             for path in _FORTRAN_SRC.glob('*'):
                 path.copy_to(dest, method='mount')
             with temporary_cwd(dest):
-                cmd = run(['python', '-m', 'numpy.f2py', '-m', 'pyflukaf', 'pyfluka.f90',
+                cmd = run([sys.executable, '-m', 'numpy.f2py', '-m', 'pyflukaf', 'pyfluka.f90',
                         '--quiet'], stdout=PIPE, stderr=PIPE)
                 if cmd.returncode == 0:
                     if verbose:
@@ -164,14 +177,22 @@ class FlukaInterface(BaseInterface):
                 raise RuntimeError(f"Failed pyFLUKA compilation! No shared library"
                                 f" found in {dest / 'build'}!")
             so = so[0]
-            so.move_to(self.lib_dir / so.name)
+            # Publish only complete files, and only after the build succeeds.
+            _atomic_copy(so, self.lib_dir / so.name)
+            _atomic_copy(flukaio_lib, self.lib_dir / 'libflukaio.a')
+            sys.path_importer_cache.pop(self.lib_dir.as_posix(), None)
             if verbose:
                 print(f"Created pyFLUKA shared library in {self.lib_dir / so.name}.")
+                print(f"Installed FlukaIO archive in {self.lib_dir / 'libflukaio.a'}.")
             # Clean up the temporary directory
             self.temp_dir = None
 
 
     def import_fedb(self, fedb_path, verbose=False, overwrite=False):
+        with self._locked_fedb(write=True):
+            self._import_fedb(fedb_path, verbose=verbose, overwrite=overwrite)
+
+    def _import_fedb(self, fedb_path, verbose=False, overwrite=False):
         import xcoll as xc
         fedb_path = FsPath(fedb_path)
         if not fedb_path.exists():
@@ -226,10 +247,10 @@ class FlukaInterface(BaseInterface):
             pro.file = file
         # Get materials
         file = 'materials/materials.inp'   # TODO: need to grow file content
-        (fedb_path / file).copy_to(self.fedb / file, method='mount')
+        _atomic_copy(fedb_path / file, self.fedb / file)
         # Get stepsizes (currently not used)
         for file in fedb_path.glob(f'stepsizes/*'):
-            file.copy_to(self.fedb / 'stepsizes' / file.name, method='mount')
+            _atomic_copy(file, self.fedb / 'stepsizes' / file.name)
         # Link the new files into the registry
         self._init_fedb()
         self._assert_fedb_metadata_current()
@@ -260,6 +281,10 @@ class FlukaInterface(BaseInterface):
 
 
     def create_temp_fedb(self, assemblies):
+        with self._locked_fedb():
+            return self._create_temp_fedb(assemblies)
+
+    def _create_temp_fedb(self, assemblies):
         self._assert_fedb_metadata_current()
         fedb = FsPath('temp_fedb').resolve()
         fedb.mkdir(parents=True)
@@ -297,9 +322,12 @@ class FlukaInterface(BaseInterface):
     def _find_obsolete_fedb_metadata(self):
         obsolete = set()
         for file in (self.fedb / 'metadata').glob('*_*.json'):
-            with file.open('r') as fid:
-                if 'angle' in json.load(fid):
-                    obsolete.add(file.name)
+            try:
+                with file.open('r') as fid:
+                    if 'angle' in json.load(fid):
+                        obsolete.add(file.name)
+            except (ValueError, UnicodeError) as err:
+                raise ValueError(f"Invalid FEDB metadata in {file}!") from err
         return obsolete
 
     def _assert_fedb_metadata_current(self):
@@ -314,26 +342,29 @@ class FlukaInterface(BaseInterface):
                 "Unresolved obsolete metadata has not been modified.")
 
     def _init_fedb(self, overwrite=False):
-        from xcoll import FlukaPrototype
+        with self._locked_fedb(write=overwrite):
+            self._install_fedb(overwrite=overwrite)
+            self._load_fedb_registry()
+
+    def _install_fedb(self, overwrite=False):
         obsolete = self._find_obsolete_fedb_metadata()
-        self.fedb.mkdir(parents=True, exist_ok=True)
         for directory in ['assemblies', 'materials', 'stepsizes', 'metadata', 'prototypes']:
-            (self.fedb / directory).mkdir(parents=True, exist_ok=True)
+            target = self.fedb / directory
+            if not self._fedb_readonly:
+                target.mkdir(parents=True, exist_ok=True)
+            elif not target.is_dir():
+                raise RuntimeError(f"Incomplete read-only FEDB: missing {target}!")
             for f in (_FEDB_TEMPLATE / directory).glob('*.*'):
-                new_file = self.fedb / directory / f.name
-                if directory == 'metadata' and f.name in obsolete:
-                    # Only refresh package-owned metadata here, not the metadata in
-                    # metadata/coupling (which belongs to explicitly imported FEDBs).
-                    # Replace atomically in case several processes initialise Xcoll.
-                    with TemporaryDirectory(dir=new_file.parent) as tmp:
-                        replacement = FsPath(tmp) / f.name
-                        f.copy_to(replacement, method='mount')
-                        replacement.replace(new_file)
-                    continue
-                if new_file.exists() and overwrite:
-                    new_file.unlink()
-                if not new_file.exists():
-                    f.copy_to(new_file, method='mount')
+                new_file = target / f.name
+                # Only refresh package-owned obsolete metadata, not imported metadata.
+                refresh = directory == 'metadata' and f.name in obsolete
+                if overwrite or refresh or not new_file.exists():
+                    if self._fedb_readonly:
+                        raise RuntimeError(f"Read-only FEDB needs installation or migration: {new_file}!")
+                    _atomic_copy(f, new_file)
+
+    def _load_fedb_registry(self):
+        from xcoll import FlukaPrototype
         self._obsolete_fedb_metadata = self._find_obsolete_fedb_metadata()
         if self._obsolete_fedb_metadata:
             # Keep the interface available for import_fedb(), but do not expose a
@@ -357,9 +388,16 @@ class FlukaInterface(BaseInterface):
                                        f"{file_path.as_posix()}")
         return file_path
 
+    def _set_loaded_path(self, key, value):
+        if key == 'linebuilder' and value is not None:
+            value = FsPath(value).expanduser().absolute()
+            if (value / 'linebuilder').is_dir():
+                value = value / 'linebuilder'
+        super()._set_loaded_path(key, value)
+
     def __setattr__(self, key, value):
         if key == 'linebuilder' and value is not None:
-            value = self._resolve_linebuilder_path(value)
+            value = self._resolve_linebuilder_path(FsPath(value).expanduser().absolute())
         super().__setattr__(key, value)
 
 

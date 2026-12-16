@@ -63,7 +63,7 @@ def test_online_groups_only_scheduled_profiles(tmp_path):
 
 
 @pytest.mark.parametrize('change', ['sha', 'xtrack', 'numpy', 'missing'])
-def test_daily_splits_incompatible_configurations(tmp_path, change):
+def test_daily_groups_same_commit_even_when_dependencies_change(tmp_path, change):
     versions = {'xcoll': '0.13.0', 'xtrack': '0.118.7', 'numpy': '2.5.4'}
     full = sample(profile='full', name='full')
     full['xsuite_versions'] = dict(versions)
@@ -80,9 +80,15 @@ def test_daily_splits_incompatible_configurations(tmp_path, change):
     paths = [write(tmp_path, d['ci']['profile']+'.json', d)
              for d in (full, fluka, geant4)]
     runs = report.read_runs(paths, online=True)
-    assert len(runs) == len({r['id'] for r in runs}) == 2
-    assert {frozenset(e['name'] for e in r['entries']) for r in runs} == {
-        frozenset({'test.py::full', 'test.py::geant4'}), frozenset({'test.py::fluka'})}
+    assert len(runs) == len({r['id'] for r in runs}) == (2 if change == 'sha' else 1)
+    if change == 'sha':
+        assert {frozenset(e['name'] for e in r['entries']) for r in runs} == {
+            frozenset({'test.py::full', 'test.py::geant4'}), frozenset({'test.py::fluka'})}
+    else:
+        daily, = runs
+        assert daily['mixed_dependencies']
+        assert daily['dependency_changes']
+        assert len(daily['components']) == 3
     assert all(r['sha'] != 'mixed' for r in runs)
 
 

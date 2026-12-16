@@ -3,6 +3,7 @@
 # Copyright (c) CERN, 2026.                 #
 # ######################################### #
 
+import os
 import pytest
 import shutil
 from pathlib import Path
@@ -71,3 +72,10 @@ def register_cleanup():
                 Path(p).unlink()
             except Exception:
                 pass
+
+
+def pytest_addoption(parser):
+    parser.addoption('--afs-test-dir', default=os.environ.get('XCOLL_TEST_AFS_DIR'),
+                     help='Writable AFS scratch parent for filesystem integration tests.')
+    parser.addoption('--eos-test-dir', default=os.environ.get('XCOLL_TEST_EOS_DIR'),
+                     help='Writable EOS scratch parent for filesystem integration tests.')

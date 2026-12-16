@@ -45,6 +45,7 @@ jobs:
 
       - name: Prepare immutable history record
         env:
+          GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ inputs.sha }}
           SOURCE_BRANCH: ${{ inputs.branch }}
           PROFILE: ${{ inputs.profile }}
@@ -54,6 +55,7 @@ jobs:
             --input downloaded/benchmarks/results \
             --output "$RUNNER_TEMP/xcoll-packed" \
             --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+            --workflow-created-at "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)" \
             --sha "$SOURCE_SHA" --branch "$SOURCE_BRANCH" \
             --profile "$PROFILE" --trigger "$SOURCE_TRIGGER" \
             --physical-host "cern-openstack-xcoll-vm-v1" \

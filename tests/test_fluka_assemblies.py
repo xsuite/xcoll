@@ -401,6 +401,12 @@ def test_fluka_explicit_angle_units(cls, monkeypatch):
 def fedb_interface(tmp_path, monkeypatch):
     class MockInterface:
         fedb = FsPath(tmp_path / 'fedb')
+        _fedb_readonly = False
+        _fedb_lock = environment.FileLock(fedb / '.xcoll.lock')
+        _locked_fedb = FlukaInterface._locked_fedb
+        _install_fedb = FlukaInterface._install_fedb
+        _load_fedb_registry = FlukaInterface._load_fedb_registry
+        _import_fedb = FlukaInterface._import_fedb
         _find_obsolete_fedb_metadata = FlukaInterface._find_obsolete_fedb_metadata
         _assert_fedb_metadata_current = FlukaInterface._assert_fedb_metadata_current
         _init_fedb = FlukaInterface._init_fedb

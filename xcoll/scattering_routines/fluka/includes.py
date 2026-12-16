@@ -81,7 +81,7 @@ def get_include_files(particle_ref, include_files=None, *, verbose=True,
     for ff in this_include_files:
         if not ff.exists():
             raise FileNotFoundError(f"Include file not found: {ff}.")
-        elif ff.parent != FsPath.cwd():
+        elif ff.parent.resolve() != FsPath.cwd().resolve():
             ff.copy_to(FsPath.cwd(), method='mount')
     return this_include_files, kwargs
 
@@ -347,7 +347,7 @@ PHYSICS           1.                                                  COALESCE
 PHYSICS           3.                                                  EVAPORAT
 {emdisso}           2.                                                  EM-DISSO
 *
-* PHYSICS limits automatically set (default -1) by BEAM card 
+* PHYSICS limits automatically set (default -1) by BEAM card
 *
 * No low-energy neutron transport
 LOW-PWXS          -1

@@ -63,18 +63,13 @@ def interface_dirs(tmp_path, monkeypatch):
     config_dir = FsPath(tmp_path / "config")
     data_dir = FsPath(tmp_path / "data")
     lib_dir = FsPath(tmp_path / "lib")
-    monkeypatch.setattr(DummyInterface, "_config_dir", config_dir)
-    monkeypatch.setattr(DummyInterface, "_data_dir", data_dir)
-    monkeypatch.setattr(DummyInterface, "_lib_dir", lib_dir)
-    # The uncompiled subclass inherits these, but set them explicitly
-    # to make the test independent of inheritance details.
-    monkeypatch.setattr(DummyUncompiledInterface, "_config_dir", config_dir)
-    monkeypatch.setattr(DummyUncompiledInterface, "_data_dir", data_dir)
-    monkeypatch.setattr(DummyUncompiledInterface, "_lib_dir", lib_dir)
-
-    monkeypatch.setattr(DummyPostInitInterface, "_config_dir", config_dir)
-    monkeypatch.setattr(DummyPostInitInterface, "_data_dir", data_dir)
-    monkeypatch.setattr(DummyPostInitInterface, "_lib_dir", lib_dir)
+    # Isolate all configuration, including migration, from the user's files.
+    monkeypatch.setattr(BaseInterface, "_config_file", config_dir / "config.json")
+    monkeypatch.setattr(BaseInterface, "_legacy_config_dir", config_dir / "legacy")
+    monkeypatch.setattr(BaseInterface, "_data_dir", data_dir)
+    monkeypatch.setattr(BaseInterface, "_lib_dir", lib_dir)
+    for key in ("XCOLL_CONFIG_FILE", "XCOLL_REQUIRED_PATH", "XCOLL_OPTIONAL_PATH"):
+        monkeypatch.delenv(key, raising=False)
     old_sys_path = sys.path.copy()
     old_environ = os.environ.copy()
     yield {
@@ -92,30 +87,27 @@ def test_interface_initialisation(interface_dirs):
     assert interface.config_dir == interface_dirs["config"]
     assert interface.data_dir == interface_dirs["data"]
     assert interface.lib_dir == interface_dirs["lib"]
-    assert interface.config_dir.exists()
-    assert interface.data_dir.exists()
-    assert interface.lib_dir.exists()
+    assert not interface.config_dir.exists()
+    assert not interface.data_dir.exists()
+    assert not interface.lib_dir.exists()
     assert interface.required is None
     assert interface.optional is None
     assert interface.readonly is None
-    assert interface.config_file.exists()
+    assert not interface.config_file.exists()
 
 
 def test_constructor_does_not_save_or_bruteforce(interface_dirs, monkeypatch):
     required = FsPath(interface_dirs["data"] / "required")
     optional = FsPath(interface_dirs["data"] / "optional")
-    readonly = FsPath(interface_dirs["data"] / "readonly")
     required.mkdir(parents=True)
     optional.mkdir(parents=True)
-    readonly.mkdir(parents=True)
     interface_dirs["config"].mkdir(parents=True, exist_ok=True)
-    config_file = interface_dirs["config"] / "dummy.config.json"
+    config_file = interface_dirs["config"] / "config.json"
     with open(config_file, "w") as fid:
         json.dump(
             {
-                "paths": {"required": required.as_posix()},
-                "optional_paths": {"optional": optional.as_posix()},
-                "read_only_paths": {"readonly": readonly.as_posix()},
+                "dummy": {"required": required.as_posix(),
+                          "optional": optional.as_posix()},
             },
             fid,
         )
@@ -124,61 +116,63 @@ def test_constructor_does_not_save_or_bruteforce(interface_dirs, monkeypatch):
         calls.append("save")
     def brute_force_path(self, path):
         calls.append(("brute_force", path))
+    def update_config(*args):
+        calls.append("update_config")
+    monkeypatch.setattr(package_env, "_update_config", update_config)
     monkeypatch.setattr(DummyInterface, "save", save)
     monkeypatch.setattr(DummyInterface, "brute_force_path", brute_force_path)
     interface = DummyInterface()
     assert calls == []
     assert interface.required == required
     assert interface.optional == optional
-    assert interface.readonly == readonly
+    assert interface.readonly is None
 
 
-def test_setting_path_validates_and_saves(interface_dirs, monkeypatch):
+def test_setting_path_saves_without_bruteforce(interface_dirs, monkeypatch):
     interface = DummyInterface()
     path = FsPath(interface_dirs["data"] / "required")
-    path.mkdir()
+    path.mkdir(parents=True)
     calls = []
     def brute_force_path(value):
         calls.append(value)
     interface.brute_force_path = brute_force_path
     interface.required = path
     assert interface.required == path
-    assert calls == [path]
+    assert calls == []
     with open(interface.config_file) as fid:
         config = json.load(fid)
-    assert config["paths"]["required"] == path.as_posix()
+    assert config["dummy"]["required"] == path.as_posix()
 
 
 def test_optional_path(interface_dirs):
     interface = DummyInterface()
     path = FsPath(interface_dirs["data"] / "optional")
-    path.mkdir()
+    path.mkdir(parents=True)
     interface.brute_force_path = lambda value: None
     interface.optional = path
     assert interface.optional == path
     with open(interface.config_file) as fid:
         config = json.load(fid)
-    assert config["optional_paths"]["optional"] == path.as_posix()
+    assert config["dummy"]["optional"] == path.as_posix()
 
 
 def test_read_only_path(interface_dirs):
     interface = DummyInterface()
     path = FsPath(interface_dirs["data"] / "readonly")
-    path.mkdir()
+    path.mkdir(parents=True)
     with pytest.raises(AttributeError, match="read-only"):
         interface.readonly = path
     # Internal assignment is allowed.
     interface._readonly = path
     assert interface.readonly == path
-    with open(interface.config_file) as fid:
-        config = json.load(fid)
-    assert config["read_only_paths"]["readonly"] == path.as_posix()
+    assert not interface.config_file.exists()
+    assert DummyInterface().readonly is None
 
 
 def test_delete_path(interface_dirs):
     interface = DummyInterface()
     path = FsPath(interface_dirs["data"] / "required")
-    path.mkdir()
+    path.mkdir(parents=True)
     interface.brute_force_path = lambda value: None
     interface.required = path
     assert interface.required == path
@@ -186,7 +180,8 @@ def test_delete_path(interface_dirs):
     assert interface.required is None
     with open(interface.config_file) as fid:
         config = json.load(fid)
-    assert config["paths"]["required"] is None
+    assert "required" not in config["dummy"]
+    assert DummyInterface().required is None
 
 
 def test_save_load_roundtrip(interface_dirs):
@@ -204,7 +199,9 @@ def test_save_load_roundtrip(interface_dirs):
     second = DummyInterface()
     assert second.required == required
     assert second.optional == optional
-    assert second.readonly == readonly
+    assert second.readonly is None
+    with open(second.config_file) as fid:
+        assert "readonly" not in json.load(fid)["dummy"]
 
 
 def test_initialised_and_ready(interface_dirs):
@@ -212,7 +209,7 @@ def test_initialised_and_ready(interface_dirs):
     assert not interface.initialised
     assert not interface.ready
     required = FsPath(interface_dirs["data"] / "required")
-    required.mkdir()
+    required.mkdir(parents=True)
     interface.brute_force_path = lambda value: None
     interface.required = required
     assert interface.initialised
@@ -224,7 +221,7 @@ def test_assert_environment_ready(interface_dirs):
     with pytest.raises(RuntimeError, match="not initialised"):
         interface.assert_environment_ready()
     required = FsPath(interface_dirs["data"] / "required")
-    required.mkdir()
+    required.mkdir(parents=True)
     interface.brute_force_path = lambda value: None
     interface.required = required
     interface.assert_environment_ready()
@@ -233,7 +230,7 @@ def test_assert_environment_ready(interface_dirs):
 def test_assert_environment_not_compiled(interface_dirs):
     interface = DummyUncompiledInterface()
     required = FsPath(interface_dirs["data"] / "required")
-    required.mkdir()
+    required.mkdir(parents=True)
     interface.brute_force_path = lambda value: None
     interface.required = required
     assert interface.initialised
