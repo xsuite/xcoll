@@ -7,6 +7,7 @@
 
 import os
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -155,16 +156,20 @@ def test_eos_symlink_command(monkeypatch, target):
 
 
 @pytest.fixture
-def fake_eos_mount(tmp_path, monkeypatch):
+def fake_eos_mount(tmp_path, monkeypatch, request):
     # Canonical namespace /eos/... and native mounted name are deliberately
     # different, as on installations with mount aliases.
     root = tmp_path / 'eos-mount'
     (root / 'user').mkdir(parents=True)
+    server_root = tmp_path / 'eos-server' if getattr(request, 'param', False) else root
+    (server_root / 'user').mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(eos, '_eos_path', root)
     monkeypatch.setattr(eos_methods, '_eos_path', root)
     monkeypatch.setitem(eos_methods.__dict__, '_eos_mounted', True)
     monkeypatch.setitem(eos_methods.__dict__, '_eoscmd_installed', True)
+    monkeypatch.setitem(eos_methods.__dict__, '_eos_version_int', 5005008)
     monkeypatch.setitem(fs_methods.__dict__, '_xrdcp_installed', True)
+    monkeypatch.setitem(fs_methods.__dict__, '_xrdfs_installed', False)
     # A real client is not available here. The fake implements the documented
     # trailing-slash directory convention and records the exact commands.
     calls = []
@@ -172,8 +177,41 @@ def fake_eos_mount(tmp_path, monkeypatch):
         if name.startswith('root://'):
             name = '/' + name.split('//', 2)[2].lstrip('/')
         if name.startswith('/eos/'):
-            return root / name.removeprefix('/eos/')
+            return server_root / name.removeprefix('/eos/')
         return Path(name)
+
+    def metadata(command, **kwargs):
+        path = native(command[-1])
+        operation = command[1]
+        if operation == 'stat':
+            try:
+                info = path.lstat()
+            except FileNotFoundError:
+                return CompletedProcess(command, 1, b'',
+                                        ('error: failed to stat ' + command[-1]).encode())
+            if stat.S_ISLNK(info.st_mode):
+                output = f"File: '{command[-1]}' symbolic link"
+            elif stat.S_ISDIR(info.st_mode):
+                output = f"File: '{command[-1]}' directory"
+            else:
+                output = f"File: '{command[-1]}' Size: {info.st_size} regular file"
+        elif operation == 'ls':
+            output = '\n'.join(child.name for child in sorted(path.iterdir()))
+        elif operation == 'mkdir':
+            path.mkdir(parents=True, exist_ok=True)
+            output = ''
+        elif operation == 'rm':
+            if '-r' in command:
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+            output = ''
+        else:
+            raise AssertionError(command)
+        return CompletedProcess(command, 0, output.encode(), b'')
+
+    monkeypatch.setattr(eos_methods, 'run', metadata)
+
     def run(command, **kwargs):
         calls.append(command)
         src, dst = map(native, command[-2:])
@@ -335,3 +373,126 @@ def test_recursive_move_into_existing_directory_uses_per_file_copy(tmp_path, fak
                              'xrdcp', moving=True)
     assert '-r' not in calls[0]
     assert (destination / 'tree' / 'data').read_text() == 'new'
+
+
+@pytest.mark.parametrize('fake_eos_mount', [True], indirect=True)
+@pytest.mark.parametrize('method', ['xrdcp', 'eoscmd'])
+@pytest.mark.parametrize('data', [b'', b'new contents'])
+def test_server_verified_move_with_stale_mount(tmp_path, fake_eos_mount, method, data):
+    remote, calls = fake_eos_mount
+    source = FsPath(tmp_path / 'source')
+    source.write_bytes(data)
+    target = remote / 'target'
+    with pytest.warns(RuntimeWarning, match='mounted view'):
+        mv(source, target, method=method)
+    assert not source.exists()
+    assert not Path(target).exists()
+    assert (tmp_path / 'eos-server/user/target').read_bytes() == data
+    assert len(calls) == 1
+    assert io._exists(target, method)
+
+
+@pytest.mark.parametrize('fake_eos_mount', [True], indirect=True)
+@pytest.mark.parametrize('failure', ['missing', 'wrong-size', 'nonzero-exit'])
+def test_server_verification_failure_preserves_source(tmp_path, fake_eos_mount,
+                                                       monkeypatch, failure):
+    remote, _ = fake_eos_mount
+    source = FsPath(tmp_path / 'source')
+    source.write_text('correct contents')
+    target = remote / 'target'
+    # Even a positive mounted lookup must not mask missing server data.
+    Path(target).write_text('old mounted data')
+    server = tmp_path / 'eos-server/user/target'
+
+    def fail(command, **kwargs):
+        if failure == 'wrong-size':
+            server.write_text('x')
+        elif failure == 'nonzero-exit':
+            server.write_text('correct contents')
+        return CompletedProcess(command, int(failure == 'nonzero-exit'), b'', b'failed')
+
+    monkeypatch.setattr(io, 'run', fail)
+    with pytest.raises(OSError):
+        mv(source, target, method='xrdcp')
+    assert source.read_text() == 'correct contents'
+
+
+@pytest.mark.parametrize('fake_eos_mount', [True], indirect=True)
+def test_recursive_move_with_stale_source_listing(tmp_path, fake_eos_mount):
+    remote, calls = fake_eos_mount
+    source = remote / 'tree'
+    Path(source).mkdir()
+    server = tmp_path / 'eos-server/user/tree'
+    (server / 'nested').mkdir(parents=True)
+    (server / 'nested' / 'data').write_text('new data')
+    (server / '.hidden').write_text('hidden data')
+    (server / 'empty').mkdir()
+    destination = tmp_path / 'destination'
+    mv(source, destination, method='xrdcp')
+    assert not server.exists()
+    assert (destination / 'nested/data').read_text() == 'new data'
+    assert (destination / '.hidden').read_text() == 'hidden data'
+    assert (destination / 'empty').is_dir()
+    assert len(calls) == 2  # A stale native manifest selects the server walk.
+
+
+@pytest.mark.parametrize('fake_eos_mount', [True], indirect=True)
+def test_stale_mount_is_not_recursive_move_fallback(tmp_path, fake_eos_mount, monkeypatch):
+    remote, _ = fake_eos_mount
+    source = remote / 'tree'
+    Path(source).mkdir()
+    server = tmp_path / 'eos-server/user/tree'
+    server.mkdir()
+    (server / 'data').write_text('keep me')
+    monkeypatch.setattr(io, 'run', lambda *a, **k: CompletedProcess(a[0], 1, b'', b'failed'))
+    with pytest.raises(OSError, match='stale EOS mount'):
+        mv(source, tmp_path / 'destination')
+    assert (server / 'data').read_text() == 'keep me'
+
+
+@pytest.mark.parametrize('fake_eos_mount', [True], indirect=True)
+def test_xrdfs_verifies_upload_without_eos_client(tmp_path, fake_eos_mount, monkeypatch):
+    remote, calls = fake_eos_mount
+    monkeypatch.setitem(eos_methods.__dict__, '_eoscmd_installed', False)
+    monkeypatch.setitem(fs_methods.__dict__, '_xrdfs_installed', True)
+    server = tmp_path / 'eos-server'
+
+    def xrdfs(command, **kwargs):
+        assert command[:3] == ['xrdfs', remote.mgm, 'stat']
+        path = server / command[-1].removeprefix('/eos/')
+        if not path.exists():
+            return CompletedProcess(command, 1, b'', b'[3011] No such file or directory')
+        flags = 2 if path.is_dir() else 16
+        output = f'Size: {path.stat().st_size}\nFlags: {flags}\n'.encode()
+        return CompletedProcess(command, 0, output, b'')
+
+    monkeypatch.setattr(fs_methods, 'run', xrdfs)
+    source = FsPath(tmp_path / 'source')
+    source.write_text('data')
+    with pytest.warns(RuntimeWarning, match='mounted view'):
+        cp(source, remote / 'target', method='xrdcp')
+    assert (server / 'user/target').read_text() == 'data'
+    assert not Path(remote / 'target').exists()
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize('fake_eos_mount', [True], indirect=True)
+def test_read_only_eos_refresh_on_cache_mismatch(tmp_path, fake_eos_mount, monkeypatch):
+    remote, calls = fake_eos_mount
+    source = FsPath(tmp_path / 'source')
+    source.write_text('new data')
+    target = remote / 'target'
+    refreshes = []
+
+    def getxattr(parent, attr):
+        assert Path(parent) == Path(remote)
+        assert attr == 'eos.ttime'
+        refreshes.append(attr)
+        # Simulate a FUSE metadata refresh making the new server file visible.
+        shutil.copy2(tmp_path / 'eos-server/user/target', Path(target))
+        return b'123.0'
+
+    monkeypatch.setattr(os, 'getxattr', getxattr, raising=False)
+    cp(source, target, method='xrdcp')
+    assert Path(target).read_text() == 'new data'
+    assert len(calls) == len(refreshes) == 1

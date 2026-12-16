@@ -41,6 +41,21 @@ be scanned for symlinks and empty directories; a bulk transfer to a mounted
 destination is checked for the expected file layout and sizes. A failed
 transfer raises and never authorises deletion of its source.
 
+Remote EOS copies verify the destination's type and file size through
+server metadata, even when an EOS FUSE mount is available. This avoids
+mistaking a stale negative mount lookup for an unsuccessful transfer.
+If the mounted view disagrees, Xcoll tries a read-only parent-directory
+`eos.ttime` attribute query and listing, then checks the mount again.
+There is no unconditional sleep, privileged cache reset, or repeat copy
+on mount visibility failure. Not all FUSE versions refresh the kernel's
+negative cache on these operations. If the server confirms success but the
+mount still disagrees, a warning is emitted; direct Python I/O may still
+see stale metadata or contents. Use `method='mount'` for workflows that
+need to stay within the native mounted filesystem. Recursive remote copies
+also check server directory listings rather than trusting cached listings
+that might omit files. A remote move does not fall back to a
+potentially stale mounted EOS source after a failed remote transfer.
+
 With only XRootD clients installed, `xrdfs stat` can supply target metadata
 for `xrdcp` transfers to/from unmounted EOS. An explicitly configured AFS
 XRootD export can be used in the same way: set `XCOLL_AFS_XROOTD_URL` to the

@@ -56,7 +56,66 @@ def _use_xrdfs(path, method):
     return fs_methods._xrdfs_installed and fs_methods._xrootd_url(path) is not None
 
 
+def _eos_server_enabled(path, method):
+    """A remote EOS operation must not trust a potentially stale FUSE mount."""
+    from . import _skip_eos_software
+    return (isinstance(path, EosPath) and method != 'mount'
+            and not _skip_eos_software
+            and (eos_methods._eoscmd_installed or fs_methods._xrdfs_installed))
+
+
+def _eos_server_stat(path, method, *, follow_symlinks=True):
+    """Return (file type, size) from the server, never from FUSE.
+
+    The EOS CLI identifies symlinks; xrdfs stat describes their targets.
+    """
+    from . import _force_eoscmd
+    if eos_methods._eoscmd_installed:
+        try:
+            mode, size = eos_methods._get_type(path, _force=True)
+        except FileNotFoundError:
+            return None
+        if mode is None:
+            raise OSError(f"Server metadata unavailable for {path}.")
+        if mode != stat.S_IFLNK or not follow_symlinks:
+            return mode, size
+        # A mounted link may point outside EOS, so prefer native resolution
+        # when the link is visible. For an unmounted link, only XRootD can
+        # potentially report the target (not its link metadata).
+        if Path(path).is_symlink():
+            resolved = path.resolve()
+            if Path(resolved) == Path(path):
+                raise OSError(errno.ELOOP, f"Symlink cycle in {path}")
+            return _copy_stat(resolved, method)
+        if not _force_eoscmd and fs_methods._xrdfs_installed:
+            return fs_methods._xrdfs_stat(path)
+        raise OSError(f"Cannot resolve EOS symlink {path} through the mount.")
+    if (method != 'eoscmd' and not _force_eoscmd
+            and fs_methods._xrdfs_installed and follow_symlinks):
+        return fs_methods._xrdfs_stat(path)
+    raise NotImplementedError(f"Server metadata with the required semantics is unavailable for {path}.")
+
+
+def _copy_stat(path, method):
+    """Follow links and get the type and size used to verify a transfer."""
+    if isinstance(path, EosPath) and method != 'mount':
+        return _eos_server_stat(path, method)
+    if (method == 'xrdcp' and isinstance(path, AfsPath)
+            and fs_methods._xrootd_url(path) is not None):
+        if not fs_methods._xrdfs_installed:
+            raise NotImplementedError("xrdfs is required to verify an exported AFS path.")
+        return fs_methods._xrdfs_stat(path)
+    try:
+        info = os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    return stat.S_IFMT(info.st_mode), info.st_size
+
+
 def _exists(path, method, *, follow_symlinks=True):
+    if (_eos_server_enabled(path, method)
+            and (follow_symlinks or eos_methods._eoscmd_installed)):
+        return _eos_server_stat(path, method, follow_symlinks=follow_symlinks) is not None
     if method == 'mount' or _mounted(path):
         return _native_type(path, follow_symlinks=follow_symlinks) is not None
     if _use_xrdfs(path, method):
@@ -67,6 +126,10 @@ def _exists(path, method, *, follow_symlinks=True):
 
 
 def _is_dir(path, method, *, follow_symlinks=True):
+    if (_eos_server_enabled(path, method)
+            and (follow_symlinks or eos_methods._eoscmd_installed)):
+        info = _eos_server_stat(path, method, follow_symlinks=follow_symlinks)
+        return info is not None and stat.S_ISDIR(info[0])
     if method == 'mount' or _mounted(path):
         mode = _native_type(path, follow_symlinks=follow_symlinks)
         return mode is not None and stat.S_ISDIR(mode)
@@ -79,6 +142,9 @@ def _is_dir(path, method, *, follow_symlinks=True):
 
 
 def _is_link(path, method):
+    if _eos_server_enabled(path, method) and eos_methods._eoscmd_installed:
+        info = _eos_server_stat(path, method, follow_symlinks=False)
+        return info is not None and stat.S_ISLNK(info[0])
     if method == 'mount' or _mounted(path):
         mode = _native_type(path, follow_symlinks=False)
         return mode is not None and stat.S_ISLNK(mode)
@@ -135,7 +201,10 @@ def _plan(args, recursive, follow_symlinks, method, *, moving=False):
         raise NotADirectoryError(f"cp: target '{target}' is not a directory")
     entries, messages = [], []
     for src in sources:
-        if moving and (_use_xrdfs(src, method) or (isinstance(src, AfsPath) and not _mounted(src))):
+        if moving and (_use_xrdfs(src, method)
+                       or (isinstance(src, AfsPath) and not _mounted(src))
+                       or (_eos_server_enabled(src, method)
+                           and not eos_methods._eoscmd_installed)):
             raise NotImplementedError("Moving an unmounted XRootD source requires symlink-safe metadata and deletion.")
         if not _exists(src, method, follow_symlinks=follow_symlinks):
             raise FileNotFoundError(f"Source {src} does not exist.")
@@ -147,12 +216,13 @@ def _plan(args, recursive, follow_symlinks, method, *, moving=False):
         # Remote copy clients can replace a destination link rather than its
         # contents. Resolve it explicitly when the native namespace is available.
         if not _use_xrdfs(dst, method) and _is_link(dst, method):
-            if not _mounted(dst):
-                raise NotImplementedError(f"Cannot resolve unmounted destination symlink {dst}.")
+            if not _mounted(dst) or not Path(dst).is_symlink():
+                raise NotImplementedError(f"Cannot resolve destination symlink {dst} through the mount.")
             dst = dst.resolve()
         if not _is_dir(dst.parent, method):
             raise FileNotFoundError(f"Destination directory {dst.parent} does not exist.")
-        if _same_file(src, dst):
+        if (not _eos_server_enabled(dst, method) or _exists(dst, method, follow_symlinks=follow_symlinks)) \
+        and _same_file(src, dst):
             raise OSError(f"cp: '{src}' and '{dst}' are the same file")
         if is_dir and _identity(src) in _identity(dst).parents:
             raise OSError(f"cp: cannot copy a directory, '{src}', into itself, '{dst}'")
@@ -219,7 +289,69 @@ def _copy_mount(src, dst, recursive, follow_symlinks):
         copy2(os.fspath(src), os.fspath(dst), follow_symlinks=follow_symlinks)
 
 
-def _run_copy(src, dst, method, *, recursive=False):
+def _mount_matches(path, expected):
+    try:
+        native = os.stat(path)
+    except OSError:
+        return False
+    return (stat.S_IFMT(native.st_mode) == expected[0]
+            and (expected[0] != stat.S_IFREG or native.st_size == expected[1]))
+
+
+def _refresh_eos_mount(path, expected):
+    """Try a read-only refresh of the relevant FUSE directory.
+
+    EOS FUSE implementations can refresh directory metadata on eos.ttime
+    queries (EosFuse::getxattr). A directory listing can also refresh
+    entries. Neither guarantees invalidation of the kernel negative cache.
+    Do not change timestamps, permissions or shared mount configuration.
+    """
+    parent = Path(path).parent
+    getxattr = getattr(os, 'getxattr', None)
+    if getxattr is not None:
+        try:
+            getxattr(parent, 'eos.ttime')
+        except OSError:
+            pass  # Unsupported or inaccessible xattr on this mount.
+        if _mount_matches(path, expected):
+            return True
+    try:
+        with os.scandir(parent) as entries:
+            for entry in entries:
+                if entry.name == path.name:
+                    break
+    except OSError:
+        pass
+    return _mount_matches(path, expected)
+
+
+def _verify_copy(dst, method, expected):
+    """Verify the destination; distinguish FUSE visibility from success."""
+    observed = _copy_stat(dst, method)
+    if observed is None:
+        raise OSError(f"Copy reported success but destination {dst} is absent.")
+    if observed[0] != expected[0] or (expected[0] == stat.S_IFREG
+                                      and observed[1] != expected[1]):
+        raise OSError(f"Copy produced an incorrect destination {dst}: "
+                      f"expected {expected}, observed {observed}.")
+    if (isinstance(dst, EosPath) and _mounted(dst)
+            and not _mount_matches(dst, observed)
+            and not _refresh_eos_mount(dst, observed)):
+        # Do not drop shared caches, sleep, or repeat a verified transfer.
+        warn("EOS transfer verified on the server, but the mounted view "
+             "is stale or inaccessible. Use method='mount' when immediate "
+             "POSIX visibility is required.", RuntimeWarning, stacklevel=2)
+
+
+def _run_copy(src, dst, method, *, recursive=False, expected=None):
+    if expected is None:
+        expected = (stat.S_IFDIR, None) if recursive else _copy_stat(src, method)
+    if expected is None:
+        raise FileNotFoundError(f"Source {src} does not exist.")
+    if not recursive and expected[0] != stat.S_IFREG:
+        raise OSError(f"Cannot copy non-regular file {src}.")
+    if isinstance(dst, EosPath) and not _eos_server_enabled(dst, method):
+        raise NotImplementedError("An EOS metadata client is required to verify remote copies.")
     env = os.environ.copy()
     if method == 'xrdcp':
         env = fs_methods._xrootd_env()
@@ -243,16 +375,16 @@ def _run_copy(src, dst, method, *, recursive=False):
     if result.returncode:
         raise OSError(f"Failed {' '.join(command)} (exit {result.returncode}):\n"
                       f"{result.stderr.decode('utf-8', errors='replace').strip()}")
-    if not _exists(dst, method):
-        raise OSError(f"Copy reported success but destination {dst} is absent.")
+    _verify_copy(dst, method, expected)
     return result.stdout.decode('utf-8', errors='replace').strip()
 
 
 def _mkdir_copy(path, method):
     """Create a destination directory using an available namespace backend."""
-    if _mounted(path):
-        Path(path).mkdir(parents=True, exist_ok=True)
-    elif _use_xrdfs(path, method):
+    if _eos_server_enabled(path, method) and eos_methods._eoscmd_installed:
+        eos_methods._run_eos(['eos', 'mkdir', '-p', path.eos_path],
+                             mgm=path.mgm, _force=True)
+    elif _use_xrdfs(path, method) or _eos_server_enabled(path, method):
         from urllib.parse import urlsplit
         url = urlsplit(fs_methods._xrootd_url(path))
         command = ['xrdfs', f'{url.scheme}://{url.netloc}', 'mkdir', '-p',
@@ -261,12 +393,49 @@ def _mkdir_copy(path, method):
         if result.returncode:
             raise OSError(f"Failed {' '.join(command)}: "
                           f"{result.stderr.decode('utf-8', errors='replace').strip()}")
+    elif _mounted(path):
+        Path(path).mkdir(parents=True, exist_ok=True)
     else:
         path.mkdir(parents=True, exist_ok=True)
 
 
-def _recursive_manifest(src, dst):
-    """Scan a mounted tree without subprocesses; None means use manual copy.
+def _source_children(directory, method):
+    """List the actual source namespace, rather than cached FUSE entries.
+
+    The remote clients return a line-oriented listing. Reject unexpected
+    entries; do not silently interpret a malformed listing as an empty tree.
+    """
+    if not _eos_server_enabled(directory, method):
+        return [FsPath(child) for child in Path(directory).iterdir()]
+    from . import _force_eoscmd
+    if method != 'eoscmd' and not _force_eoscmd and fs_methods._xrdfs_installed:
+        command = ['xrdfs', directory.mgm, 'ls', directory.eos_path]
+        result = fs_methods.run(command, stdout=PIPE, stderr=PIPE,
+                                env=fs_methods._xrootd_env())
+        if result.returncode:
+            raise OSError(f"Failed {' '.join(command)}: "
+                          f"{result.stderr.decode('utf-8', errors='replace').strip()}")
+        output = result.stdout.decode('utf-8')
+    else:
+        _, output = eos_methods._run_eos(['eos', 'ls', '-a', directory.eos_path],
+                                         mgm=directory.mgm, _force=True)
+    names = []
+    for line in output.splitlines():
+        if line in ('.', '..'):
+            continue
+        line = line.rstrip('/')
+        if line.startswith('/'):
+            if Path(line).parent.as_posix() != directory.eos_path:
+                raise OSError(f"Unexpected server directory entry {line!r} for {directory}.")
+            line = Path(line).name
+        if not line or '/' in line or line in ('.', '..') or line in names:
+            raise OSError(f"Unexpected server directory entry {line!r} for {directory}.")
+        names.append(line)
+    return [directory / name for name in names]
+
+
+def _recursive_manifest(src, dst, method):
+    """Scan a mounted tree; None means use server-aware manual copy.
 
     Bulk clients differ in their treatment of symlinks. Use the existing
     per-file path for such trees, including destination symlinks.
@@ -283,6 +452,14 @@ def _recursive_manifest(src, dst):
             return None
         empty = True
         with os.scandir(directory) as entries:
+            entries = list(entries)
+            remote_dir = FsPath(directory)
+            if _eos_server_enabled(remote_dir, method):
+                # A stale listing must not authorise deletion of an
+                # incomplete tree. Fall back to the server-aware walk.
+                if {entry.name for entry in entries} != {
+                        child.name for child in _source_children(remote_dir, method)}:
+                    return None
             for entry in entries:
                 empty = False
                 child_rel = relative / entry.name
@@ -325,11 +502,15 @@ def _copy_recursive_fast(src, dst, method, *, moving):
         # the previous recursive download support, but never delete it.
         _mkdir_copy(dst, method)
         return _run_copy(src, dst, method, recursive=True)
-    if moving and (not _mounted(dst) or Path(dst).exists()):
+    if _eos_server_enabled(dst, method) and _exists(dst, method):
+        # A remote destination may contain links missing from the mount.
+        # The per-file path checks the actual destination namespace.
+        return None
+    if moving and (not _mounted(dst) or _exists(dst, method)):
         # Do not delete a tree based on an unverified bulk upload, or on
         # old destination files that could mask a wrong recursive layout.
         return None
-    manifest = _recursive_manifest(src, dst)
+    manifest = _recursive_manifest(src, dst, method)
     if manifest is None:
         return None
     _mkdir_copy(dst, method)
@@ -342,13 +523,9 @@ def _copy_recursive_fast(src, dst, method, *, moving):
         destination = dst / relative
         if size is None:
             _mkdir_copy(destination, method)
-        elif _mounted(dst):
-            try:
-                info = Path(destination).stat()
-            except FileNotFoundError as err:
-                raise OSError(f"Recursive copy omitted {destination}") from err
-            if not stat.S_ISREG(info.st_mode) or info.st_size != size:
-                raise OSError(f"Recursive copy produced an incorrect file: {destination}")
+            _verify_copy(destination, method, (stat.S_IFDIR, None))
+        else:
+            _verify_copy(destination, method, (stat.S_IFREG, size))
     return output
 
 
@@ -356,35 +533,46 @@ def _copy_remote(src, dst, recursive, follow_symlinks, method, *, moving=False):
     if not follow_symlinks:
         # Neither CLI guarantees preservation of symlinks. The mount backend
         # does, so fail here and let an automatic copy try it instead.
-        if recursive or src.is_symlink():
+        if recursive or _is_link(src, method):
             raise NotImplementedError("Remote symlink-preserving copies require a mount.")
     if not recursive:
         return _run_copy(src, dst, method)
     output = _copy_recursive_fast(src, dst, method, moving=moving)
     if output is not None:
         return output
-    if not _mounted(src) or not Path(src).is_dir():
-        raise NotImplementedError("Recursive remote transfer requires an accessible source mount.")
+    if not _eos_server_enabled(src, method) and (not _mounted(src) or not Path(src).is_dir()):
+        raise NotImplementedError("Recursive remote transfer requires an accessible source namespace.")
     output = []
     def walk(directory, target, ancestors):
-        info = os.stat(directory)
-        key = (info.st_dev, info.st_ino)
+        if _eos_server_enabled(directory, method):
+            if _is_link(directory, method):
+                if not Path(directory).is_symlink():
+                    raise OSError(f"Cannot resolve source symlink {directory} through the mount.")
+                directory = directory.resolve()
+            key = ('eos', directory.mgm, directory.eos_path) if isinstance(directory, EosPath) else None
+        else:
+            key = None
+        if key is None:
+            info = os.stat(directory)
+            key = (info.st_dev, info.st_ino)
         if key in ancestors:
             raise OSError(errno.ELOOP, f"Symlink cycle in {directory}")
         ancestors = ancestors | {key}
         _mkdir_copy(target, method)
-        for child in Path(directory).iterdir():
-            child = FsPath(child)
+        for child in _source_children(directory, method):
             destination = target / child.name
-            if _mounted(destination) and _is_link(destination, method):
+            if not _use_xrdfs(destination, method) and _is_link(destination, method):
+                if not _mounted(destination) or not Path(destination).is_symlink():
+                    raise OSError(f"Cannot resolve destination symlink {destination} through the mount.")
                 destination = destination.resolve()
                 if (_same_file(child, destination) or _identity(src) == _identity(destination)
                         or _identity(src) in _identity(destination).parents):
                     raise OSError(f"Copy destination link aliases its source tree: {destination}")
-            if Path(child).is_dir():
+            info = _copy_stat(child, method)
+            if info is not None and stat.S_ISDIR(info[0]):
                 walk(child, destination, ancestors)
-            elif Path(child).is_file():
-                output.append(_run_copy(child, destination, method))
+            elif info is not None and stat.S_ISREG(info[0]):
+                output.append(_run_copy(child, destination, method, expected=info))
             else:
                 raise OSError(f"Cannot copy non-regular file {child}")
     walk(src, dst, set())
@@ -397,6 +585,11 @@ def _copy_entries(entries, messages, follow_symlinks, method, *, moving=False):
         for backend in _methods(src, dst, method):
             try:
                 if backend == 'mount':
+                    if moving and _eos_server_enabled(src, method):
+                        # Stale mounted contents must not become a successful
+                        # fallback followed by deletion of the server source.
+                        raise OSError("Cannot fall back to a potentially stale EOS "
+                                      "mount for a move; use method='mount' explicitly.")
                     _copy_mount(src, dst, recursive, follow_symlinks)
                     output = os.fspath(dst)
                 else:
