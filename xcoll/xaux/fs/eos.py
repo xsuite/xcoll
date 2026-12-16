@@ -5,9 +5,11 @@
 
 import os, sys
 import re
+import stat
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from .fs import FsPath, _non_strict_resolve
+from . import eos_methods, fs_methods
 from .eos_methods import _eos_path, _eos_exists, _eos_stat, _eos_lstat, _eos_is_file, \
                          _eos_is_dir, _eos_is_symlink, _eos_touch, _eos_symlink_to, \
                          _eos_unlink, _eos_mkdir, _eos_rmdir, _eos_rmtree, _eos_size
@@ -138,6 +140,14 @@ class EosPath(FsPath, Path):
     # ======================
     def _test_type(self, test, *, follow_symlinks=True):
         path = self.expanduser()
+        if eos_methods._use_xrdfs(path):
+            if not follow_symlinks:
+                raise NotImplementedError("XRootD metadata cannot test a symlink itself.")
+            info = fs_methods._xrdfs_stat(path)
+            if info is None:
+                return False
+            return (test is _eos_exists or (test is _eos_is_dir and stat.S_ISDIR(info[0]))
+                    or (test is _eos_is_file and stat.S_ISREG(info[0])))
         if follow_symlinks and _eos_is_symlink(path):
             # Remote-only symlink resolution is not supported by pathlib.
             if not Path(path).is_symlink():

@@ -153,8 +153,8 @@ def test_fallback_retries_failed_overwrite(tmp_path, monkeypatch):
 
 
 def test_eos_failure_is_not_missing(monkeypatch):
-    monkeypatch.setattr(eos_methods, '_eoscmd_installed', True)
-    monkeypatch.setattr(eos_methods, '_eos_mounted', False)
+    monkeypatch.setitem(eos_methods.__dict__, '_eoscmd_installed', True)
+    monkeypatch.setitem(eos_methods.__dict__, '_eos_mounted', False)
     monkeypatch.setattr(eos_methods, 'run', lambda *a, **k: CompletedProcess(a[0], 1, b'', b'failed to stat: Permission denied'))
     with pytest.raises(OSError, match='Permission denied'):
         eos_methods._get_type(EosPath('/eos/user/a/private'))
@@ -165,7 +165,7 @@ def test_eos_broken_link_unlink(monkeypatch):
     path = EosPath('/eos/user/a/link')
     monkeypatch.setattr(EosPath, 'is_symlink', lambda self: True)
     monkeypatch.setattr(EosPath, 'exists', lambda self, **kwargs: False)
-    monkeypatch.setattr(eos_methods, 'eos_accessible', True)
+    monkeypatch.setitem(eos_methods.__dict__, 'eos_accessible', True)
     monkeypatch.setattr(eos_methods, '_run_eos', lambda cmd, **kwargs: (calls.append(cmd) or True, ''))
     path.unlink(missing_ok=True)
     assert calls == [['eos', 'rm', path.eos_path]]

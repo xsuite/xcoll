@@ -6,42 +6,98 @@
 import os
 import sys
 import stat
-from subprocess import run, PIPE, CalledProcessError
+from subprocess import run, PIPE, SubprocessError
 from pathlib import Path
-from shutil import which
+from functools import cache
+import re
+import errno
 import warnings
 
-from .fs_methods import make_stat_result, size_expand, _xrdcp_installed
+from .fs_methods import make_stat_result, size_expand
+from . import fs_methods
 
 EOS_CELL = 'cern.ch'
 default_eos_instance = 'public'
 
 _eos_path = Path(os.path.realpath('/eos'))
 
-# Command discovery is intentionally passive. A tool on PATH does not
-# imply valid credentials or an accessible server.
-_eos_version = -1
-_eos_version_int = -1
-_eos_arg_for_find = 'find'
-_eoscmd_installed = which('eos') is not None
+_module = sys.modules[__name__]
 
-try:
-    _eos_mounted = _eos_path.is_dir()
-except OSError:
-    _eos_mounted = False
-eos_accessible = _eos_mounted or _eoscmd_installed
+
+@cache
+def _get_eos_version():
+    """Probe the EOS client lazily, including clients returning status 255."""
+    if not _module._eoscmd_installed:
+        return -1, -1
+    try:
+        cmd = run(['eos', '--version'], stdout=PIPE, stderr=PIPE, timeout=10)
+    except (OSError, SubprocessError):
+        return -1, -1
+    if cmd.returncode not in (0, 255):
+        return -1, -1
+    output = (cmd.stdout + b'\n' + cmd.stderr).decode('utf-8', errors='replace')
+    match = re.search(r'\b(\d+)\.(\d+)\.(\d+)\b', output)
+    if match is None:
+        return -1, -1
+    major, minor, patch = map(int, match.groups())
+    return match.group(0), major * 1000000 + minor * 1000 + patch
+
+
+@cache
+def _get_eos_find_arg(cell, instance):
+    """Older clients have find; newer clients can require oldfind (EOS 5.2)."""
+    if not _module._eoscmd_installed:
+        return 'find'
+    env = {**os.environ, 'EOS_MGM_URL': f'root://eos{instance}.{cell}'}
+    try:
+        cmd = run(['eos', 'oldfind'], stdout=PIPE, stderr=PIPE, env=env, timeout=10)
+    except (OSError, SubprocessError):
+        return 'find'
+    return 'oldfind' if cmd.returncode != 255 else 'find'
+
+
+def __getattr__(name):
+    if name == '_eos_mounted':
+        return fs_methods._mount_available(_eos_path)
+    if name == '_eoscmd_installed':
+        return fs_methods._command_available('eos')
+    if name == '_xrdcp_installed':
+        return fs_methods._xrdcp_installed
+    if name == 'eos_accessible':
+        return (_module._eos_mounted or _module._eoscmd_installed
+                or _module._xrdcp_installed or fs_methods._xrdfs_installed)
+    if name == '_eos_version':
+        return _get_eos_version()[0]
+    if name == '_eos_version_int':
+        return _get_eos_version()[1]
+    if name == '_eos_arg_for_find':
+        return _get_eos_find_arg(EOS_CELL, default_eos_instance)
+    raise AttributeError(name)
+
+
+def _mounted(path):
+    return _module._eos_mounted and fs_methods._namespace_mounted(path, _eos_path)
+
+
+def _use_xrdfs(path):
+    """Target metadata is available via XRootD even without eos or a mount."""
+    from . import _skip_eos_software, _force_eoscmd
+    return (not _skip_eos_software and not _force_eoscmd
+            and not _module._eoscmd_installed and not _mounted(path)
+            and fs_methods._xrdfs_installed)
+
 
 def _assert_eos_accessible(mess=None):
-    if not eos_accessible:
+    if not _module.eos_accessible:
         mess = f" {mess}" if mess is not None else ''
         raise OSError(f"EOS is not installed on your system.{mess}")
 
 
 def _run_eos(eos_cmds, mgm, _force=False, **kwargs):
     """Run EOS CLI, reporting failures separately from missing files."""
-    from . import _skip_eos_software, _force_eoscmd, _force_xrdcp
+    from . import _skip_eos_software, _force_eoscmd
     # Try to run the eos command. Returns a bool success and the stdout.
-    if _eoscmd_installed and not _skip_eos_software:
+    if not _skip_eos_software and _module._eoscmd_installed:
         _false_if_stderr_contains = kwargs.pop('_false_if_stderr_contains', None)
         stderr = f"Failed {' '.join(eos_cmds)}.\n"
         eos_env = {**os.environ, 'EOS_MGM_URL': mgm}
@@ -49,7 +105,7 @@ def _run_eos(eos_cmds, mgm, _force=False, **kwargs):
             cmd = run(eos_cmds, stdout=PIPE, stderr=PIPE, env=eos_env)
         except Exception as e:
             stderr += repr(e)
-            if _eos_mounted and not _force_eoscmd and eos_cmds[1] in ('stat', 'fileinfo'):
+            if _module._eos_mounted and not _force_eoscmd and eos_cmds[1] in ('stat', 'fileinfo'):
                 # We can retry with local FS
                 warnings.warn(stderr, RuntimeWarning)
                 return False, ''
@@ -59,17 +115,27 @@ def _run_eos(eos_cmds, mgm, _force=False, **kwargs):
             stdout = cmd.stdout.decode('UTF-8').strip()
             return True, stdout
         else:
-            stderr += cmd.stderr.decode('UTF-8').strip()
+            error = (cmd.stderr or cmd.stdout).decode('UTF-8', errors='replace').strip()
+            stderr += error
+            lower = error.lower()
+            if any(word in lower for word in ('permission denied', 'not authorized',
+                                               'not authorised', 'authentication',
+                                               'operation not permitted')):
+                raise PermissionError(errno.EACCES, stderr)
             if _false_if_stderr_contains is not None:
-                if _false_if_stderr_contains.lower() in stderr.lower():
+                # Old EOS clients sometimes print only "failed to stat".
+                # Never interpret a qualified failure (e.g. permission denied)
+                # or arbitrary connection errors as a missing file.
+                if (_false_if_stderr_contains.lower() in lower
+                        or (eos_cmds[1] == 'stat' and re.fullmatch(r'(?:error:\s*)?failed to stat[.!]?', lower))):
                     return True, False
-            if _eos_mounted and not _force_eoscmd and eos_cmds[1] in ('stat', 'fileinfo'):
+            if _module._eos_mounted and not _force_eoscmd and eos_cmds[1] in ('stat', 'fileinfo'):
                 # We can retry with local FS
                 warnings.warn(stderr, RuntimeWarning)
                 return False, ''
             else:
                 raise OSError(stderr)
-    elif _force or _force_eoscmd or not _eos_mounted:
+    elif _force or _force_eoscmd or not _module._eos_mounted:
         raise OSError("The command `eos` or an EOS mount is required for this operation.")
     else:
         return False, None
@@ -142,6 +208,8 @@ def _eos_is_dir(path, *args, **kwargs):
 
 def _eos_is_symlink(path, *args, **kwargs):
     _assert_eos_accessible("Cannot stat EOS paths.")
+    if _use_xrdfs(path):
+        raise NotImplementedError("XRootD metadata cannot distinguish symlinks.")
     try:
         ftype, _ = _get_type(path, *args, **kwargs)
     except FileNotFoundError:
@@ -203,76 +271,51 @@ def _parse_fileinfo(fileinfo, ftype=None, st_size=None):
     #       st_fstype, st_rsize, st_creator, st_type, st_file_attributes, st_reparse_tag
     return make_stat_result(stat_dict)
 
-if sys.version_info >= (3, 10):
-    def _eos_lstat(path, *args, **kwargs):
-        _assert_eos_accessible("Cannot stat EOS paths.")
-        ftype, st_size = _get_type(path, *args, **kwargs)
-        if ftype is None:
-            return os.stat(path, follow_symlinks=False)
-        elif ftype == stat.S_IFLNK:
-            # Special treatment: do NOT follow link
-            # Temporary solution: no way to retrieve other info currently
-            return make_stat_result({'st_mode': ftype | 0o0777, 'st_size': st_size})
+def _eos_lstat(path, *args, **kwargs):
+    _assert_eos_accessible("Cannot stat EOS paths.")
+    if _use_xrdfs(path):
+        raise NotImplementedError("XRootD metadata does not support lstat.")
+    ftype, st_size = _get_type(path, *args, **kwargs)
+    if ftype is None:
+        return os.stat(os.fspath(path), follow_symlinks=False)
+    elif ftype == stat.S_IFLNK:
+        # Special treatment: do NOT follow link
+        # Temporary solution: no way to retrieve other info currently
+        return make_stat_result({'st_mode': ftype | 0o0777, 'st_size': st_size})
+    else:
+        success, result = _run_eos(['eos', 'fileinfo', path.eos_path], mgm=path.mgm,
+                        _false_if_stderr_contains='No such file or directory', **kwargs)
+        if not success:
+            return os.stat(os.fspath(path), follow_symlinks=False)
         else:
-            success, result = _run_eos(['eos', 'fileinfo', path.eos_path], mgm=path.mgm,
-                            _false_if_stderr_contains='No such file or directory', **kwargs)
-            if not success:
-                return os.stat(path, follow_symlinks=False)
-            else:
-                if not result:
-                    raise FileNotFoundError
-                return _parse_fileinfo(result, ftype, st_size)
+            if not result:
+                raise FileNotFoundError
+            return _parse_fileinfo(result, ftype, st_size)
 
-    def _eos_stat(path, *args, follow_symlinks=True, **kwargs):
-        _assert_eos_accessible("Cannot stat EOS paths.")
-        # The command `eos fileinfo` automatically resolves symlinks
+def _eos_stat(path, *args, follow_symlinks=True, **kwargs):
+    _assert_eos_accessible("Cannot stat EOS paths.")
+    if _use_xrdfs(path):
         if not follow_symlinks:
-            return _eos_lstat(path, *args, **kwargs)
-        success, result = _run_eos(['eos', 'fileinfo', path.eos_path], mgm=path.mgm,
-                            _false_if_stderr_contains='No such file or directory', **kwargs)
-        if not success:
-            return os.stat(path, follow_symlinks=True)
-        if not result:
-            raise FileNotFoundError
-        ftype, _ = _get_type(path, *args, **kwargs)
-        return _parse_fileinfo(result, ftype)
-
-else:
-    def _eos_lstat(path, *args, **kwargs):
-        _assert_eos_accessible("Cannot stat EOS paths.")
-        ftype, st_size = _get_type(path, *args, **kwargs)
-        if ftype is None:
-            return os.lstat(path.as_posix())
-        elif ftype == stat.S_IFLNK:
-            # Special treatment: do NOT follow link
-            # Temporary solution: no way to retrieve other info currently
-            return make_stat_result({'st_mode': ftype | 0o0777, 'st_size': st_size})
-        else:
-            success, result = _run_eos(['eos', 'fileinfo', path.eos_path], mgm=path.mgm,
-                            _false_if_stderr_contains='No such file or directory', **kwargs)
-            if not success:
-                return os.lstat(path.as_posix())
-            else:
-                if not result:
-                    raise FileNotFoundError
-                return _parse_fileinfo(result, ftype, st_size)
-
-    def _eos_stat(path, *args, **kwargs):
-        _assert_eos_accessible("Cannot stat EOS paths.")
-        # The command `eos fileinfo` automatically resolves symlinks
-        success, result = _run_eos(['eos', 'fileinfo', path.eos_path], mgm=path.mgm,
-                            _false_if_stderr_contains='No such file or directory', **kwargs)
-        if not success:
-            return os.stat(path.as_posix())
-        if not result:
-            raise FileNotFoundError
-        ftype, _ = _get_type(path, *args, **kwargs)
-        return _parse_fileinfo(result, ftype)
-
+            raise NotImplementedError("XRootD metadata does not support lstat.")
+        info = fs_methods._xrdfs_stat(path)
+        if info is None:
+            raise FileNotFoundError(errno.ENOENT, "No such file or directory", str(path))
+        return make_stat_result({'st_mode': info[0], 'st_size': info[1]})
+    # The command `eos fileinfo` automatically resolves symlinks
+    if not follow_symlinks:
+        return _eos_lstat(path, *args, **kwargs)
+    success, result = _run_eos(['eos', 'fileinfo', path.eos_path], mgm=path.mgm,
+                        _false_if_stderr_contains='No such file or directory', **kwargs)
+    if not success:
+        return os.stat(os.fspath(path), follow_symlinks=True)
+    if not result:
+        raise FileNotFoundError
+    ftype, _ = _get_type(path, *args, **kwargs)
+    return _parse_fileinfo(result, ftype)
 
 def _eos_touch(path, mode=0o666, exist_ok=True, **kwargs):
     _assert_eos_accessible("Cannot touch EOS paths.")
-    if _eos_mounted and (not exist_ok or mode != 0o666):
+    if _mounted(path) and (not exist_ok or mode != 0o666):
         return Path(path).touch(mode=mode, exist_ok=exist_ok)
     if not exist_ok or mode != 0o666:
         raise NotImplementedError("Exclusive touch or custom mode requires an EOS mount.")
@@ -294,7 +337,7 @@ def _eos_unlink(path, missing_ok=False, **kwargs):
 
 def _eos_mkdir(path, mode=0o777, parents=False, exist_ok=False, **kwargs):
     _assert_eos_accessible("Cannot rmdir EOS paths.")
-    if _eos_mounted and (parents != exist_ok or mode != 0o777):
+    if _mounted(path) and (parents != exist_ok or mode != 0o777):
         return Path(path).mkdir(mode=mode, parents=parents, exist_ok=exist_ok)
     if parents != exist_ok or mode != 0o777:
         raise NotImplementedError("These mkdir options require an EOS mount.")
@@ -337,6 +380,9 @@ def _eos_rmtree(path, def_cls, *args, **kwargs):
 
 def _eos_size(path, def_cls, *args, **kwargs):
     _assert_eos_accessible("Cannot get size of EOS paths.")
+    if _use_xrdfs(path):
+        info = fs_methods._xrdfs_stat(path)
+        return info[1] if info is not None and stat.S_ISREG(info[0]) else 0
     if not path.is_file():
         return 0
     success, result = _run_eos(['eos', 'stat', path.eos_path], mgm=path.mgm, **kwargs)

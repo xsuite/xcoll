@@ -4,31 +4,47 @@
 # ######################################### #
 
 import os, sys
+import stat
 from subprocess import run, PIPE
-from shutil import which
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from .fs import FsPath, _non_strict_resolve
-from .fs_methods import _xrdcp_installed
+from . import fs_methods
 
 
 # CERN uses /afs; non-standard mount points can be specified explicitly.
 _afs_path = _non_strict_resolve(Path(os.environ.get('XCOLL_AFS_ROOT', '/afs')))
-_fs_installed = which('fs') is not None
+_module = sys.modules[__name__]
+
+
+def __getattr__(name):
+    if name == '_afs_mounted':
+        return fs_methods._mount_available(_afs_path)
+    if name == '_fs_installed':
+        return fs_methods._command_available('fs')
+    if name == '_xrdcp_installed':
+        return fs_methods._xrdcp_installed
+    if name == 'afs_accessible':
+        # Potential access, not a credential check. Native operations still
+        # require a mount; fs and XRootD support different operations.
+        return (_module._afs_mounted or _module._xrdcp_installed
+                or _module._fs_installed
+                or (bool(os.environ.get('XCOLL_AFS_XROOTD_URL'))
+                    and fs_methods._xrdfs_installed))
+    raise AttributeError(name)
+
+
+def _mounted(path):
+    return _module._afs_mounted and fs_methods._namespace_mounted(path, _afs_path)
+
 
 def _assert_fs_installed(mess=None):
-    if not _fs_installed:
+    if not _module._fs_installed:
         mess = f" {mess}" if mess is not None else ''
         raise OSError(f"`fs` is not installed on your system.{mess}")
 
-try:
-    _afs_mounted = _afs_path.is_dir()
-except OSError:
-    _afs_mounted = False
-afs_accessible = _afs_mounted
-
 def _assert_afs_accessible(mess=None):
-    if not afs_accessible:
+    if not _module.afs_accessible:
         mess = f" {mess}" if mess is not None else ''
         raise OSError(f"AFS is not installed on your system.{mess}")
 
@@ -71,14 +87,34 @@ class AfsPath(FsPath, Path):
         parts = (parent / self.name).relative_to(_afs_path).parts
         if not parts:
             raise ValueError("Malformed AfsPath.")
-        self.afs_cell = parts[0].upper() if len(parts) == 1 else parts[0].upper()
+        self.afs_cell = parts[0].upper()
 
     # Overwrite Path methods
     # ======================
 
-    def exists(self, *args, **kwargs):
-        _assert_afs_accessible("Cannot check for existence of AFS paths.")
-        return FsPath.exists(self, *args, **kwargs)
+    def _test_type(self, test, *, follow_symlinks=True):
+        _assert_afs_accessible("Cannot check AFS path metadata.")
+        if _mounted(self):
+            return test(self, follow_symlinks=follow_symlinks)
+        from . import _skip_afs_software
+        if (not _skip_afs_software and follow_symlinks
+                and fs_methods._xrdfs_installed
+                and fs_methods._xrootd_url(self) is not None):
+            info = fs_methods._xrdfs_stat(self)
+            if info is None:
+                return False
+            return (test is FsPath.exists or (test is FsPath.is_dir and stat.S_ISDIR(info[0]))
+                    or (test is FsPath.is_file and stat.S_ISREG(info[0])))
+        raise OSError(f"AFS mount or configured XRootD metadata access required for {self}.")
+
+    def exists(self, *, follow_symlinks=True):
+        return self._test_type(FsPath.exists, follow_symlinks=follow_symlinks)
+
+    def is_file(self, *, follow_symlinks=True):
+        return self._test_type(FsPath.is_file, follow_symlinks=follow_symlinks)
+
+    def is_dir(self, *, follow_symlinks=True):
+        return self._test_type(FsPath.is_dir, follow_symlinks=follow_symlinks)
 
     def touch(self, *args, **kwargs):
         _assert_afs_accessible("Cannot touch AFS paths.")
@@ -90,7 +126,7 @@ class AfsPath(FsPath, Path):
 
     def getfid(self):
         """Return the AFS file identifier, falling back to the mounted inode."""
-        if _fs_installed:
+        if _module._fs_installed:
             cmd = run(['fs', 'getfid', self.expanduser().as_posix()],
                       stdout=PIPE, stderr=PIPE)
             if cmd.returncode == 0:
@@ -101,7 +137,7 @@ class AfsPath(FsPath, Path):
 
     def flush(self):
         """Ask AFS to flush its cached file, without touching its contents."""
-        if _fs_installed:
+        if _module._fs_installed:
             cmd = run(['fs', 'flush', self.expanduser().as_posix()],
                       stdout=PIPE, stderr=PIPE)
             if cmd.returncode == 0:

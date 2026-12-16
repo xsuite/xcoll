@@ -232,12 +232,10 @@ class FsPath:
 
     def copy_to(self, dst, recursive=None, *args, **kwargs):
         """Copy to dst using cp(); directory copies recurse by default."""
-        from .io import cp
+        from .io import cp, _is_dir
         if recursive is None:
-            if kwargs.get('method') == 'mount':
-                recursive = Path(self).expanduser().is_dir()
-            else:
-                recursive = self.is_dir()
+            recursive = _is_dir(self.expanduser().absolute(), kwargs.get('method'),
+                                follow_symlinks=kwargs.get('follow_symlinks', True))
         return cp(self, dst, *args, recursive=recursive, **kwargs)
 
     def move_to(self, dst, *args, **kwargs):
