@@ -49,7 +49,7 @@ def _read_json(path):
         with path.open('r') as fid:
             data = json.load(fid)
     except (ValueError, UnicodeError) as err:
-        raise ValueError(f"Invalid Xcoll configuration in {path}!") from err
+        raise ValueError(f"Invalid Xcoll configuration in {path}:\n{err}") from err
     if not isinstance(data, dict):
         raise ValueError(f"Invalid Xcoll configuration in {path}!")
     return data
