@@ -255,4 +255,3 @@ def test_afs_acl(test_user):
     path.acl = {"testuser": None}
     acl = path.acl
     assert "testuser" not in acl
-

@@ -347,7 +347,7 @@ PHYSICS           1.                                                  COALESCE
 PHYSICS           3.                                                  EVAPORAT
 {emdisso}           2.                                                  EM-DISSO
 *
-* PHYSICS limits automatically set (default -1) by BEAM card 
+* PHYSICS limits automatically set (default -1) by BEAM card
 *
 * No low-energy neutron transport
 LOW-PWXS          -1

@@ -343,4 +343,3 @@ def _eos_size(path, def_cls, *args, **kwargs):
     if success:
         return int(result.split()[3])
     return def_cls.size(path, *args, **kwargs)
-

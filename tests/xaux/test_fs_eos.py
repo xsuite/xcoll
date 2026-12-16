@@ -261,4 +261,3 @@ def test_eos_components(test_user):
             path = EosPath(file)
     with pytest.raises(ValueError, match="Unknown EosPath specification"):
         path = FsPath(broken_mgm_files[-1])
-

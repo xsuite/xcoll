@@ -237,4 +237,3 @@ class EosWindowsPath(EosPath, PureWindowsPath):
         def __new__(cls, *args, **kwargs):
             raise OSError(
                 f"Cannot instantiate {cls.__name__!r} on your system")
-

@@ -418,7 +418,7 @@ class BaseCollimator(BaseBlock):
                 to_assign['jaw_RU'] = kwargs.pop('jaw_RU', None)
                 to_assign['jaw_LD'] = kwargs.pop('jaw_LD', None)
                 to_assign['jaw_RD'] = kwargs.pop('jaw_RD', None)
-            kwargs.setdefault('_jaw_LU', OPEN_JAW)   # Important that these are initialised, in 
+            kwargs.setdefault('_jaw_LU', OPEN_JAW)   # Important that these are initialised, in
             kwargs.setdefault('_jaw_RU', -OPEN_JAW)  # order to keep a tilt (given together with
             kwargs.setdefault('_jaw_LD', OPEN_JAW)   # a gap) when optics are not known yet.
             kwargs.setdefault('_jaw_RD', -OPEN_JAW)
@@ -1388,13 +1388,13 @@ class BaseCollimator(BaseBlock):
 
     def jaw_func(self, pos):
         positions = ['LU', 'RU', 'LD', 'RD']
-        if pos[0] == 'L': 
-            other_pos = 'R' 
-        else: 
+        if pos[0] == 'L':
+            other_pos = 'R'
+        else:
             other_pos = 'L'
-        point_x = ((getattr(self, 'jaw_' + pos[0]) * getattr(self, 'cos_z' + pos[0]) 
+        point_x = ((getattr(self, 'jaw_' + pos[0]) * getattr(self, 'cos_z' + pos[0])
                     + getattr(self, 'jaw_' + other_pos) * getattr(self, 'cos_z' + other_pos))/2)
-        point_y = ((getattr(self, 'jaw_' + pos[0]) * getattr(self, 'sin_z' + pos[0]) 
+        point_y = ((getattr(self, 'jaw_' + pos[0]) * getattr(self, 'sin_z' + pos[0])
                     + getattr(self, 'jaw_' + other_pos) * getattr(self, 'sin_z' + other_pos))/2)
         if not pos in positions:
             raise ValueError(f"Parameter {pos} needs to be one of {positions}!")

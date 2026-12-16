@@ -15,7 +15,7 @@ _constructor_mode = ContextVar("fspath_constructor_mode", default=None)
 
 
 def _non_strict_resolve(path, _as_posix=False):
-    # This function is resolving without strict=True as this 
+    # This function is resolving without strict=True as this
     # might lead to infinite loops in case of broken links.
     if not isinstance(path, Path):
         path = Path(path)
@@ -301,4 +301,3 @@ class LocalWindowsPath(LocalPath, PureWindowsPath):
         def __new__(cls, *args, **kwargs):
             raise OSError(
                 f"Cannot instantiate {cls.__name__!r} on your system")
-
