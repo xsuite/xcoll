@@ -36,8 +36,7 @@ def test_nonstandard_names_and_physics_marker(tmp_path):
     storage = tmp_path / 'results'
     path = storage / 'MacOS' / '0002_sample.json'
     assert results._display_filename(path, storage) == 'MacOS/0002_sample.json'
-    dashboard = (Path(__file__).resolve().parents[1] / 'perf' / 'templates'
-                 / 'dashboard.html').read_text(encoding='utf-8')
+    dashboard = (Path(__file__).resolve().parents[2] / '.github/dashboard/dashboard.html').read_text(encoding='utf-8')
     assert 'function markHeatmapPhysics(' in dashboard
     assert "stroke:'#fff','stroke-width':5" in dashboard
     assert "stroke:'#15283b','stroke-width':2.6" in dashboard

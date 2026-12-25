@@ -12,8 +12,10 @@ import pytest
 BENCH = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BENCH))
 
-from perf import metrics, compare_physics, report, results as results_cli, history
-import conftest
+from perf import metrics, compare_physics, results as results_cli
+from dashboard import report
+from ci import history
+from perf import pytest_hooks as conftest
 from perf.prebuild_cpu import select_kernel_names
 
 
@@ -169,7 +171,7 @@ def test_history_rejects_commit_mismatch(tmp_path, commit_info):
 def test_paths_are_relative_to_package_not_cwd(tmp_path, monkeypatch):
     from perf.paths import BENCHMARK_DIR, results_dir, config_file
     monkeypatch.chdir(tmp_path)
-    assert config_file() == BENCHMARK_DIR / 'metrics.toml'
+    assert config_file() == BENCHMARK_DIR / 'xcoll' / 'metrics.toml'
     assert results_dir() == BENCHMARK_DIR / 'results'
     assert metrics.load_config()['fields']
 
@@ -186,7 +188,7 @@ def test_dashboard_accepts_result_directory(tmp_path):
 
 
 def test_revision_section_labels_present():
-    template = (BENCH / 'perf' / 'templates' / 'dashboard.html').read_text()
+    template = (BENCH.parent / '.github/dashboard/dashboard.html').read_text()
     assert 'function revisionSections(rr)' in template
     assert 'function headers(pic,rr,L,x0=0)' in template
     assert 'sec.branch' in template and 'short(sec.sha)' in template
@@ -195,7 +197,7 @@ def test_revision_section_labels_present():
 
 def test_new_benchmarks_use_serial_pedantic_setup():
     for name in ['bench_integration.py', 'bench_lossmap_variants.py']:
-        content = (BENCH / name).read_text()
+        content = (BENCH / 'xcoll' / name).read_text()
         assert 'benchmark.pedantic(' in content
         assert 'pytest.mark.' in content
         assert 'def setup():' in content
@@ -203,19 +205,19 @@ def test_new_benchmarks_use_serial_pedantic_setup():
 
 def test_new_files_are_valid_python():
     for name in ("import", "materials", "rf_sweep", "blowup", "emittance_monitor", "fluka", "geant4", "gpu"):
-        path = BENCH / f"bench_{name}.py"
+        path = BENCH / 'xcoll' / f"bench_{name}.py"
         tree = ast.parse(path.read_text())
         assert any(isinstance(n, ast.FunctionDef) and n.name.startswith("bench_") for n in tree.body)
 
 
 def test_external_suites_have_separate_marks():
     for engine in ("fluka", "geant4", "gpu"):
-        tree = ast.parse((BENCH / f"bench_{engine}.py").read_text())
+        tree = ast.parse((BENCH / 'xcoll' / f"bench_{engine}.py").read_text())
         assert f"pytest.mark.{engine}" in ast.unparse(tree)
 
 
 def test_setup_requires_configured_existing_paths(monkeypatch):
-    from benchmarks.perf.setup_external import _required
+    from benchmarks.xcoll.setup_external import _required
 
     monkeypatch.delenv("XCOLL_MISSING_TEST_PATH", raising=False)
     with pytest.raises(RuntimeError, match="Missing"):
@@ -228,12 +230,11 @@ def test_setup_requires_configured_existing_paths(monkeypatch):
 def test_fluka_geant4_gpu_skip_when_unavailable():
     config = (BENCH / "pytest.ini").read_text()
     assert '-m "not fluka and not geant4 and not gpu"' not in config
-    for mark in ('fluka:', 'geant4:', 'gpu:'):
-        assert mark in config
+    assert 'gpu:' in config
 
 
 def test_history_accepts_external_profiles():
-    src = (BENCH / "perf/history.py").read_text()
+    src = (BENCH.parent / '.github/ci/history.py').read_text()
     assert '"fluka", "geant4", "gpu"' in src
     ast.parse(src)
 

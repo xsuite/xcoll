@@ -1,7 +1,7 @@
 """Compare project-defined benchmark observables (not a distributional physics test).
 
     python -m perf.compare_physics OLD.json NEW.json
-    python -m perf.compare_physics OLD.json NEW.json --config benchmarks/metrics.toml
+    python -m perf.compare_physics OLD.json NEW.json --config benchmarks/xcoll/metrics.toml
 """
 
 from __future__ import annotations

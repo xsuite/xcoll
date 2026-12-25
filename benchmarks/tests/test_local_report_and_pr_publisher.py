@@ -3,7 +3,8 @@ import json
 
 import pytest
 
-from benchmarks.perf import pr_extra, report
+from ci import pr_extra
+from dashboard import report
 
 
 def _measurement(path, timestamp, lost, *, particles=1_000_000):
@@ -33,7 +34,7 @@ def test_local_report_numbers_tags_and_physics_comparison(tmp_path):
     older = _measurement(results / 'a' / '0001_baseline.json',
                          '2026-11-12T10:00:00', .675234)
     newer = _measurement(results / 'a' / '0002_candidate.json',
-                         '2026-11-13T10:00:00', 0.)
+                         '2026-11-13T10:00:00', .2)
     (results / '.labels').write_text(json.dumps({'baseline': str(older.relative_to(results))}))
     original = (older.read_bytes(), newer.read_bytes())
 
@@ -62,7 +63,7 @@ def test_local_report_one_file_and_directory_remain_supported(tmp_path):
 
 def test_local_report_incompatible_workloads_are_not_changes(tmp_path):
     old = _measurement(tmp_path / 'older.json', '2026-11-12T10:00:00', .675234)
-    new = _measurement(tmp_path / 'newer.json', '2026-11-13T10:00:00', .0,
+    new = _measurement(tmp_path / 'newer.json', '2026-11-13T10:00:00', .2,
                        particles=100_000)
     runs = report.local_comparison_runs([new, old], report.load_config())
     assert runs[-1]['entries'][0]['physics']['status'] == 'INCOMPATIBLE'

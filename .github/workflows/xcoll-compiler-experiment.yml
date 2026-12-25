@@ -32,16 +32,14 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Initialise disposable package caches
+        run: bash .github/scripts/init_package_caches.sh
+
       - name: Run isolated compiler experiment
-        shell: bash
         env:
           REPEATS: ${{ inputs.repeats }}
           XSUITE_VERSION: ${{ inputs.xsuite_version }}
-        run: |
-          set -euo pipefail
-          bash benchmarks/perf/compiler_experiment.sh --exclusive \
-            --output "$RUNNER_TEMP/xcoll-compiler-output-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
-            --repeats "$REPEATS" --xsuite "$XSUITE_VERSION"
+        run: bash .github/scripts/compiler_experiment.sh --exclusive --output "$RUNNER_TEMP/xcoll-compiler-output-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --repeats "$REPEATS" --xsuite "$XSUITE_VERSION"
       - name: Upload experiment results (never publish as reference history)
         if: always()
         uses: actions/upload-artifact@v4
@@ -52,5 +50,7 @@ jobs:
           retention-days: 30
       - name: Remove experiment outputs from runner
         if: always()
-        shell: bash
-        run: rm -rf -- "$RUNNER_TEMP/xcoll-compiler-output-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+        run: bash .github/scripts/remove_compiler_output.sh
+      - name: Remove disposable package caches
+        if: always()
+        run: bash .github/scripts/remove_package_caches.sh
