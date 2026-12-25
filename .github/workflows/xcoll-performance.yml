@@ -107,7 +107,7 @@ jobs:
     # For manual non-main measurements, use disposable GitHub-hosted hardware.
     # Never execute a user-selected ref on the persistent CERN VM.
     if: >-
-      github.repository == 'xsuite/xcoll' && github.ref == 'refs/heads/main' &&
+      github.repository == 'xsuite/xcoll' && github.ref == 'refs/heads/ci/benchmark-smoke' && !inputs.publish_history &&
       github.event_name == 'workflow_dispatch' && inputs.target_ref != 'main'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
