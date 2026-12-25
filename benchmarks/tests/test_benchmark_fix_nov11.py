@@ -42,7 +42,7 @@ def test_duplicate_or_missing_primary_ids_are_not_silently_ignored():
 
 
 def test_rf_build_particles_precedes_prepare():
-    source = ast.parse((BENCH / 'bench_rf_sweep.py').read_text())
+    source = ast.parse((BENCH / 'xcoll' / 'bench_rf_sweep.py').read_text())
     fn = next(n for n in source.body if isinstance(n, ast.FunctionDef)
               and n.name == 'bench_rf_sweep_tracking_lhc')
     lines = {}
@@ -54,7 +54,7 @@ def test_rf_build_particles_precedes_prepare():
 
 
 def test_version_is_imported_not_distribution_metadata(monkeypatch):
-    import conftest
+    from perf import pytest_hooks as conftest
 
     original_version = conftest.metadata.version
     monkeypatch.setattr(conftest.metadata, 'version',
@@ -62,7 +62,6 @@ def test_version_is_imported_not_distribution_metadata(monkeypatch):
                         else original_version(name))
     monkeypatch.setattr(conftest, 'import_module',
                         lambda name: SimpleNamespace(__version__='0.13.0+working-tree'))
-    monkeypatch.setattr(conftest, 'external_versions', lambda: ({}, {}))
     monkeypatch.setattr(conftest, 'machine_name', lambda: 'BlackMetal3')
     data = {}
     conftest.pytest_benchmark_update_json(None, None, data)
@@ -74,5 +73,5 @@ def test_corrected_physics_protocol_separates_old_baselines():
     # Old results counted empty slots as losses. Do not compare their
     # physics observables against the corrected primary-only metrics.
     for name in ('bench_geant4.py', 'bench_fluka.py'):
-        source = (BENCH / name).read_text()
+        source = (BENCH / 'xcoll' / name).read_text()
         assert 'protocol=4, particles=N, engine=' in source

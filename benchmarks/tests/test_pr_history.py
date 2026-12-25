@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from benchmarks.perf import pr_store, report
+from ci import pr_store
+from dashboard import report
 
 SHA = 'a' * 40
 

@@ -54,134 +54,34 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-
       - name: Configure environment paths and remove stale benchmark state
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Jobs are mutually exclusive across all CERN benchmark workflows.
-          for dir in "$RUNNER_TEMP"/xcoll-perf-* "$RUNNER_TEMP"/xcoll-fluka-* "$RUNNER_TEMP"/xcoll-geant4-*; do
-            if [ -d "$dir" ]; then
-              echo "Removing stale benchmark state: $dir"
-              rm -rf -- "$dir"
-            fi
-          done
-          env_dir="$RUNNER_TEMP/xcoll-fluka-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          echo "BENCH_ENV=$env_dir" >> "$GITHUB_ENV"
-          echo "XCOLL_PATH=${env_dir}-state" >> "$GITHUB_ENV"
-
+        run: bash .github/scripts/prepare_benchmark_paths.sh fluka
       - name: Record tested revision
         id: source
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
+        run: bash .github/scripts/record_sha.sh
+      - name: Initialise disposable package caches
+        run: bash .github/scripts/init_package_caches.sh
       - name: Create Mamba environment and compiler toolchain
-        shell: bash
-        run: |
-          set -euo pipefail
-          "$MINIFORGE_ROOT/bin/mamba" create --yes --prefix "$BENCH_ENV" \
-            --override-channels --channel conda-forge \
-            python=3.12 pip \
-            make cmake meson ninja \
-            gcc_linux-64 gxx_linux-64 gfortran_linux-64
-          source "$MINIFORGE_ROOT/etc/profile.d/conda.sh"
-          conda activate "$BENCH_ENV"
-          test "$CONDA_PREFIX" = "$BENCH_ENV"
-          python --version
-          echo "CC=$CC"; echo "CXX=$CXX"; echo "FC=$FC"
-          "$CC" -dumpversion
-          "$CXX" -dumpversion
-          "$FC" -dumpversion
-          rm -rf benchmarks/results
-
+        run: bash .github/scripts/create_external_env.sh fluka "$BENCH_ENV"
       - name: Install Xsuite and benchmark dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          source "$MINIFORGE_ROOT/etc/profile.d/conda.sh"
-          conda activate "$BENCH_ENV"
-          python -m pip install --upgrade pip
-          python -m pip install --upgrade xsuite
-          python -m pip install -e '.[benchmarks]' cython
-
+        run: bash .github/scripts/install_benchmark.sh
       - name: Compile non-TPSA Xsuite serial kernels
-        shell: bash
         env:
           COMPILE_WORKERS: ${{ github.event_name == 'schedule' && '0' || inputs.compile_workers || '2' }}
-        run: |
-          set -euo pipefail
-          source "$MINIFORGE_ROOT/etc/profile.d/conda.sh"
-          conda activate "$BENCH_ENV"
-          python -m benchmarks.perf.prebuild_cpu --skip-tpsa --skip-synrad --n-threads "$COMPILE_WORKERS"
-
+        run: bash .github/scripts/prebuild_cpu.sh
       - name: Compile Xcoll FLUKA interface in active environment
-        shell: bash
-        run: |
-          set -euo pipefail
-          source "$MINIFORGE_ROOT/etc/profile.d/conda.sh"
-          conda activate "$BENCH_ENV"
-          : "${XCOLL_FLUKA_ROOT:?Set XCOLL_FLUKA_ROOT in GitHub Actions variables}"
-          : "${XCOLL_FLUKA_SERVER:?Set XCOLL_FLUKA_SERVER in GitHub Actions variables}"
-          : "${XCOLL_FLUKAIO_LIB:?Set XCOLL_FLUKAIO_LIB in GitHub Actions variables}"
-          : "${XCOLL_LINEBUILDER_ROOT:?Set XCOLL_LINEBUILDER_ROOT in GitHub Actions variables}"
-          # rfluka requires an unprefixed gfortran executable,
-          # independently of the Conda compiler used for Xcoll.
-          command -v gfortran || {
-              echo "FLUKA requires gfortran on PATH."
-              echo "On AlmaLinux: sudo dnf install gcc-gfortran"
-              exit 1
-          }
-          gfortran --version
-          python -m benchmarks.perf.setup_external fluka
-
+        run: bash .github/scripts/setup_fluka.sh
       - name: Record resolved dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          source "$MINIFORGE_ROOT/etc/profile.d/conda.sh"
-          conda activate "$BENCH_ENV"
-          python --version > benchmark-dependencies.txt
-          python -m pip freeze >> benchmark-dependencies.txt
-          python -m benchmarks.perf.dependencies >> benchmark-dependencies.txt
-          "$MINIFORGE_ROOT/bin/mamba" list --prefix "$BENCH_ENV" --explicit > benchmark-conda-spec.txt
-
+        run: bash .github/scripts/record_dependencies.sh mamba
       - name: Benchmark FLUKA
         working-directory: benchmarks
-        shell: bash
-        run: |
-          set -euo pipefail
-          source "$MINIFORGE_ROOT/etc/profile.d/conda.sh"
-          conda activate "$BENCH_ENV"
-          python -m pytest -m fluka --basetemp="$RUNNER_TEMP/xcoll-fluka-diagnostics"
-
+        run: bash ../.github/scripts/run_benchmarks.sh fluka --basetemp="$RUNNER_TEMP/xcoll-fluka-diagnostics"
       - name: Print FLUKA startup errors
         if: failure()
-        shell: bash
-        run: |
-          if [ -d "$RUNNER_TEMP/xcoll-fluka-diagnostics" ]; then
-            find "$RUNNER_TEMP/xcoll-fluka-diagnostics" \
-              -name rfluka.log -print -exec tail -n 100 {} \;
-          fi
-
+        run: bash .github/scripts/show_fluka_errors.sh
       - name: Check for executed benchmark measurements
         id: check_measurements
-        shell: bash
-        run: |
-          "$BENCH_ENV/bin/python" - <<'PYCODE' >> "$GITHUB_OUTPUT"
-          import json
-          from pathlib import Path
-          has_data = False
-          for path in Path('benchmarks/results').rglob('*.json'):
-              try:
-                  data = json.loads(path.read_text(encoding='utf-8'))
-              except (OSError, ValueError):
-                  continue
-              has_data |= bool(data.get('benchmarks'))
-          print('measured=' + ('true' if has_data else 'false'))
-          PYCODE
-          if [ "$(find benchmarks/results -name '*.json' -print -quit 2>/dev/null)" = '' ]; then
-            echo 'No benchmark output: all optional cases may have been skipped.'
-          fi
-
+        run: bash .github/scripts/check_measurements.sh
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
@@ -193,16 +93,12 @@ jobs:
             benchmark-conda-spec.txt
           if-no-files-found: warn
           retention-days: 90
-
       - name: Remove disposable environment and interface
         if: always()
-        shell: bash
-        run: |
-          if [ -n "${BENCH_ENV:-}" ] && [ -d "$BENCH_ENV/conda-meta" ]; then
-            "$MINIFORGE_ROOT/bin/mamba" env remove --yes --prefix "$BENCH_ENV" || true
-          fi
-          if [ -n "${BENCH_ENV:-}" ]; then rm -rf -- "$BENCH_ENV"; fi
-          if [ -n "${XCOLL_PATH:-}" ]; then rm -rf -- "$XCOLL_PATH"; fi
+        run: bash .github/scripts/remove_benchmark_env.sh mamba
+      - name: Remove disposable package caches
+        if: always()
+        run: bash .github/scripts/remove_package_caches.sh
 
   publish:
     needs: benchmark_fluka

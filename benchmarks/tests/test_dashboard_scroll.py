@@ -8,8 +8,7 @@ import pytest
 
 @pytest.mark.skipif(shutil.which('node') is None, reason='Node.js not available')
 def test_timeline_starts_at_latest_and_respects_manual_scrolling():
-    template = (Path(__file__).resolve().parents[1] /
-                'perf/templates/dashboard.html').read_text()
+    template = (Path(__file__).resolve().parents[2] / '.github/dashboard/dashboard.html').read_text()
     source = template.split('function initialiseTimelineScroll() {', 1)[1]
     source = 'function initialiseTimelineScroll() {' + source.split('\ninit();', 1)[0]
     checks = r"""

@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[1] / 'perf' / 'run_external_pr.sh'
+SCRIPT = Path(__file__).resolve().parents[2] / '.github/scripts/run_external_pr.sh'
 LOCK = ('# platform: linux-64\n@EXPLICIT\n'
         'https://conda.anaconda.org/conda-forge/linux-64/python-3.14-0.conda'
         '#0123456789abcdef0123456789abcdef\n')
@@ -50,7 +50,7 @@ case "$name" in
         mkdir -p "$4"
         ;;
     python)
-        if [[ "$1" = */benchmarks/perf/pip_lock.py ]]; then
+        if [[ "$1" = */.github/ci/pip_lock.py ]]; then
             shift
             while (( $# )); do
                 case "$1" in
@@ -68,7 +68,7 @@ case "$name" in
         elif [ "$1" = -m ] && [ "$2" = pytest ]; then
             mkdir -p results
             printf '{}\n' > results/benchmark.json
-        elif [ "$1" = -m ] && [ "$2" = benchmarks.perf.pr_compare ]; then
+        elif [ "$1" = -m ] && [ "$2" = ci.pr_compare ]; then
             while [ "$1" != --output ]; do shift; done
             printf 'comparison\n' > "$2"
         elif [ "$1" = -c ]; then
@@ -84,6 +84,11 @@ esac
     workspace = tmp_path / 'workspace'
     for checkout in ('baseline', 'candidate', 'control'):
         (workspace / checkout / 'benchmarks').mkdir(parents=True)
+    # Exercise a PR against a base that predates the suite-directory layout.
+    suite = workspace / 'candidate/benchmarks/xcoll'
+    suite.mkdir()
+    for module in ('setup_external', 'dependencies'):
+        (suite / f'{module}.py').touch()
     temp = tmp_path / 'runner-temp'
     temp.mkdir()
     calls = tmp_path / 'calls.jsonl'
@@ -118,7 +123,7 @@ def test_exact_conda_lock_created_before_benchmark(fake_runner, engine):
     assert trace[1][1][2].endswith('/base-env')
     assert trace[3][1][3].endswith('/candidate-env')
     lock_command = next(i for i, x in enumerate(trace) if x[0] == 'python'
-                        and x[1] and x[1][0].endswith('/benchmarks/perf/pip_lock.py'))
+                        and x[1] and x[1][0].endswith('/.github/ci/pip_lock.py'))
     tracking_indices = [i for i, x in enumerate(trace) if x[0] == 'python'
                         and x[1][:2] == ['-m', 'pytest']]
     assert lock_command < tracking_indices[0]
@@ -127,6 +132,11 @@ def test_exact_conda_lock_created_before_benchmark(fake_runner, engine):
     assert tracking[0][2].endswith('/base-env')
     assert tracking[1][2].endswith('/candidate-env')
     assert all(x[1][3] == engine for x in tracking)
+    assert 'xcoll' not in tracking[0][1] and 'xcoll' in tracking[1][1]
+    modules = [args[1] for program, args, _ in trace if program == 'python' and args[:1] == ['-m']]
+    for name in ('setup_external', 'dependencies'):
+        assert f'benchmarks.perf.{name}' in modules
+        assert f'benchmarks.xcoll.{name}' in modules
 
 
 @pytest.mark.parametrize('spec', [

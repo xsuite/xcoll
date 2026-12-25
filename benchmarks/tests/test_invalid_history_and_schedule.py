@@ -5,9 +5,12 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from benchmarks.perf import report, rolling_physics, pr_compare
-from benchmarks.perf.invalid_measurements import CFC_HIT
+from dashboard import report
+from ci import rolling_physics, pr_compare
 from benchmarks.perf.metrics import load_config
+
+
+CFC_HIT = 'bench_everest.py::bench_collimator_cfc_hit_1M'
 
 
 def sample(profile='full', day='2026-12-09', measured=None, run='123', lost=.675234):

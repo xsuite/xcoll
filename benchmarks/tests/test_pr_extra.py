@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from benchmarks.perf import pr_extra as p
+from ci import pr_extra as p
 
 BASE, HEAD, MERGE = 'a' * 40, 'b' * 40, 'c' * 40
 

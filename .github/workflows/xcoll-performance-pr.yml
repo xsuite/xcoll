@@ -35,7 +35,6 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           path: baseline
           persist-credentials: false
-
       - name: Check out PR merge commit (read-only)
         uses: actions/checkout@v4
         with:
@@ -43,100 +42,34 @@ jobs:
           path: candidate
           fetch-depth: 2
           persist-credentials: false
-
       - name: Verify main is the first parent of the tested merge
-        shell: bash
-        run: test "$(git -C candidate rev-parse HEAD^1)" = "$(git -C baseline rev-parse HEAD)"
-
+        run: bash "$GITHUB_WORKSPACE/baseline/.github/scripts/verify_pr_base.sh"
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-
       - name: Prepare main benchmark environment
         working-directory: baseline
-        shell: bash
-        run: |
-          set -euo pipefail
-          python -m venv "$RUNNER_TEMP/xcoll-pr-base"
-          source "$RUNNER_TEMP/xcoll-pr-base/bin/activate"
-          python -m pip install --upgrade pip
-          python -m pip install --upgrade xsuite
-          python -m pip install -e '.[benchmarks]' cython
-          # Xsuite pins a released Xcoll; local editable Xcoll deliberately
-          # replaces it. Freeze everything else to use for the candidate.
-          python -m pip freeze --exclude xcoll > "$RUNNER_TEMP/xcoll-pr-lock.txt"
-          python -m pip freeze > benchmark-dependencies.txt
-          python -m benchmarks.perf.dependencies >> benchmark-dependencies.txt
-          python -m benchmarks.perf.prebuild_cpu --skip-tpsa --skip-synrad --n-threads 2
-
+        run: bash "$GITHUB_WORKSPACE/baseline/.github/scripts/prepare_pr_base.sh"
       - name: Benchmark main (full CPU)
         working-directory: baseline/benchmarks
-        shell: bash
-        run: |
-          set -euo pipefail
-          source "$RUNNER_TEMP/xcoll-pr-base/bin/activate"
-          python -m pytest -m "not fluka and not geant4 and not gpu"
-
+        run: bash "$GITHUB_WORKSPACE/baseline/.github/scripts/run_pr_cpu.sh" base
       - name: Prepare PR benchmark environment
         working-directory: candidate
-        shell: bash
-        run: |
-          set -euo pipefail
-          python -m venv "$RUNNER_TEMP/xcoll-pr-candidate"
-          source "$RUNNER_TEMP/xcoll-pr-candidate/bin/activate"
-          python -m pip install --upgrade pip
-          python -m pip install -r "$RUNNER_TEMP/xcoll-pr-lock.txt"
-          # Install candidate after Xsuite, just as in the main environment.
-          # Constraints prevent silent changes to the shared dependencies.
-          python -m pip install -c "$RUNNER_TEMP/xcoll-pr-lock.txt" -e '.[benchmarks]' cython
-          python -m pip freeze > benchmark-dependencies.txt
-          python -m benchmarks.perf.dependencies >> benchmark-dependencies.txt
-          python -m benchmarks.perf.prebuild_cpu --skip-tpsa --skip-synrad --n-threads 2
-
+        run: bash "$GITHUB_WORKSPACE/baseline/.github/scripts/prepare_pr_candidate.sh"
       - name: Benchmark PR (full CPU)
         working-directory: candidate/benchmarks
-        shell: bash
-        run: |
-          set -euo pipefail
-          source "$RUNNER_TEMP/xcoll-pr-candidate/bin/activate"
-          python -m pytest -m "not fluka and not geant4 and not gpu"
-
+        run: bash "$GITHUB_WORKSPACE/baseline/.github/scripts/run_pr_cpu.sh" candidate
       - name: Retrieve latest scheduled physics reference (read-only)
         working-directory: baseline
-        shell: bash
-        run: |
-          set -euo pipefail
-          if git ls-remote --exit-code --heads origin benchmark-results >/dev/null; then
-            git fetch --no-tags origin benchmark-results
-            if ! git show FETCH_HEAD:baselines/cern-openstack-xcoll-vm-v1/full.json.gz > "$RUNNER_TEMP/xcoll-pr-physics.json.gz"; then
-              rm -f "$RUNNER_TEMP/xcoll-pr-physics.json.gz"
-              echo 'No scheduled CPU physics baseline exists yet.'
-            fi
-          fi
-
+        run: bash "$GITHUB_WORKSPACE/baseline/.github/scripts/fetch_physics_baseline.sh"
       - name: Compare main and PR and screen scheduled physics
         working-directory: baseline
-        shell: bash
-        run: |
-          set -euo pipefail
-          source "$RUNNER_TEMP/xcoll-pr-base/bin/activate"
-          # Bootstrap the first PR introducing this helper; future PRs use main.
-          if [ ! -f benchmarks/perf/pr_compare.py ]; then cd ../candidate; fi
-          python -m benchmarks.perf.pr_compare \
-            --base "$GITHUB_WORKSPACE/baseline/benchmarks/results" \
-            --candidate "$GITHUB_WORKSPACE/candidate/benchmarks/results" \
-            --scheduled "$RUNNER_TEMP/xcoll-pr-physics.json.gz" \
-            --base-sha "$(git -C "$GITHUB_WORKSPACE/baseline" rev-parse HEAD)" \
-            --candidate-sha "$(git -C "$GITHUB_WORKSPACE/candidate" rev-parse HEAD)" \
-            --pr-number "${{ github.event.pull_request.number }}" \
-            --branch "${{ github.head_ref }}" \
-            --head-sha "${{ github.event.pull_request.head.sha }}" \
-            --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
-            --json-output "$GITHUB_WORKSPACE/pr-comparison.json" \
-            --output "$GITHUB_WORKSPACE/pr-comparison.md"
-          cat "$GITHUB_WORKSPACE/pr-comparison.md" >> "$GITHUB_STEP_SUMMARY"
-
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash "$GITHUB_WORKSPACE/baseline/.github/scripts/compare_pr.sh"
       - name: Upload compact PR comparison for trusted publication
         uses: actions/upload-artifact@v4
         with:
@@ -144,7 +77,6 @@ jobs:
           path: pr-comparison.json
           if-no-files-found: error
           retention-days: 90
-
       - name: Archive paired PR measurements (not permanent history)
         if: always()
         uses: actions/upload-artifact@v4
