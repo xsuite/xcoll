@@ -17,29 +17,50 @@ from .beam_elements import (BlackAbsorber, BlackCrystal, EverestCollimator, Ever
                             FlukaCollimator, Geant4Collimator, Geant4CollimatorTip, collimator_classes)
 
 
-def _normalise_angular_fields(dct):
+_JAW_DEFAULTS = {'jaw': None, 'gap': None, 'angle': 0, 'tilt': 0}
+_ANGLE_UNITS = {'angle': 'deg', 'tilt': 'rad'}
+_FIELD_NAMES = {
+    name + side + unit: name
+    for name in _JAW_DEFAULTS
+    for side in ('', '_l', '_r')
+    for unit in (('', '_deg', '_rad') if name in _ANGLE_UNITS else ('',))
+}
+
+
+def _normalise_jaw_fields(dct):
     # Permanent file-format compatibility: the legacy `angle` field ALWAYS
     # means degrees, and the legacy `tilt` field ALWAYS means radians,
     # independently of the Python element API. Keep this after API removal.
     # Keep the in-memory database mapping in degrees for existing clients in
     # 0.13.2; new serialisations use angle_deg and tilt_rad.
-    for name, canonical_unit in [('angle', 'deg'), ('tilt', 'rad')]:
-        keys = [key for key in (name, name + '_deg', name + '_rad') if key in dct]
-        if len(keys) > 1:
-            raise ValueError(f"Use only one of `{name}`, `{name}_deg` or `{name}_rad`.")
-        if not keys or keys[0] == name:
-            continue
-        key = keys[0]
-        value = dct.pop(key)
-        if value is not None and not key.endswith('_' + canonical_unit):
-            converter = np.rad2deg if canonical_unit == 'deg' else np.deg2rad
-            value = converter(value)
-            value = value.tolist() if isinstance(value, np.ndarray) else float(value)
-        dct[name] = value
+    for field, canonical_unit in _ANGLE_UNITS.items():
+        for suffix in ('', '_l', '_r'):
+            _normalise_angle(dct, field + suffix, canonical_unit)
+
+    for name, default in _JAW_DEFAULTS.items():
+        left, right = name + '_l', name + '_r'
+        if left in dct or right in dct:
+            if name in dct:
+                raise ValueError(f"Use only one of `{name}` or its per-jaw settings.")
+            dct[name] = [dct.pop(left, default), dct.pop(right, default)]
     if 'overwritten_keys' in dct:
-        dct['overwritten_keys'] = [key.removesuffix('_deg').removesuffix('_rad')
-                                   if key in ('angle_deg', 'angle_rad', 'tilt_deg', 'tilt_rad')
-                                   else key for key in dct['overwritten_keys']]
+        dct['overwritten_keys'] = list(dict.fromkeys(
+            _FIELD_NAMES.get(key, key) for key in dct['overwritten_keys']))
+
+
+def _normalise_angle(dct, name, canonical_unit):
+    keys = [key for key in (name, name + '_deg', name + '_rad') if key in dct]
+    if len(keys) > 1:
+        raise ValueError(f"Use only one of `{name}`, `{name}_deg` or `{name}_rad`.")
+    if not keys or keys[0] == name:
+        return
+    key = keys[0]
+    value = dct.pop(key)
+    if value is not None and not key.endswith('_' + canonical_unit):
+        converter = np.rad2deg if canonical_unit == 'deg' else np.deg2rad
+        value = converter(value)
+        value = value.tolist() if isinstance(value, np.ndarray) else float(value)
+    dct[name] = value
 
 
 def _serialise_angular_fields(dct):
@@ -132,7 +153,7 @@ class CollimatorDatabase:
         fam  = _dict_keys_to_lower(fam)
 
         for settings in fam.values():
-            _normalise_angular_fields(settings)
+            _normalise_jaw_fields(settings)
 
         # The dictionary can be a CollimatorDatabase for a single beam (beam=None)
         # or for both beams (beam='b1' or beam='b2)
@@ -142,7 +163,7 @@ class CollimatorDatabase:
         crystals = []
         for thiscoll, settings in coll.items():
             settings = {k.lower(): v for k,v in settings.items()}
-            _normalise_angular_fields(settings)
+            _normalise_jaw_fields(settings)
             if 'family' in settings.keys() and settings['family'] is not None \
             and isinstance(settings['family'], str):
                 settings['family'] = settings['family'].lower()
@@ -229,18 +250,17 @@ class CollimatorDatabase:
             families = {}
 
             # We loop over family names to get the name tag ('anchor') of each family
-            def resolve_angular_overrides(settings, full_settings):
-                for name in ('angle', 'tilt'):
-                    aliases = (name, name + '_deg', name + '_rad')
-                    explicit = [key.lower() for key in full_settings.keys()
-                                if key.lower() in aliases and full_settings._unmerged_contains(key)]
-                    if len(explicit) == 1:
-                        for alias in aliases:
-                            if alias != explicit[0]:
-                                settings.pop(alias, None)
+            def resolve_jaw_overrides(settings, full_settings):
+                explicit = [key.lower() for key in full_settings
+                            if full_settings._unmerged_contains(key)]
+                fields = [_FIELD_NAMES.get(key, key) for key in explicit]
+                for alias, name in _FIELD_NAMES.items():
+                    if name in fields and alias not in explicit:
+                        settings.pop(alias, None)
+                return list(dict.fromkeys(fields))
 
             for fam, full_fam in zip(dct['families'], full_dct[famkey]):
-                resolve_angular_overrides(fam, full_fam)
+                resolve_jaw_overrides(fam, full_fam)
                 if full_fam.anchor.value is None:
                     raise ValueError("Missing name tag / anchor in "
                                    + "CollimatorDatabase['families']!")
@@ -253,8 +273,8 @@ class CollimatorDatabase:
             coll_dct = _get_coll_dct_by_beam(dct['collimators'], beam)
             full_coll_dct = _get_coll_dct_by_beam(full_dct[collkey], beam)
             for coll, full_coll in zip(coll_dct.values(), full_coll_dct.values()):
-                resolve_angular_overrides(coll, full_coll)
-                if not isinstance(coll['gap'], (int,float)):
+                explicit = resolve_jaw_overrides(coll, full_coll)
+                if 'gap' in coll and not isinstance(coll['gap'], (int, float, list)):
                     coll['gap'] = None
                 if 'family' in coll.keys():
                     raise ValueError(f"Error in {coll}: Cannot use merging for families "
@@ -266,16 +286,8 @@ class CollimatorDatabase:
                         # Newer ruamel
                         coll['family'] = full_coll.merge[0].anchor.value.lower()
                     # Check if some family settings are overwritten for this collimator
-                    overwritten_keys = [key.lower() for key in full_coll.keys()
-                                        if full_coll._unmerged_contains(key)
-                                        and key.lower() in families[coll['family']].keys()]
-                    for name in ('angle', 'tilt'):
-                        aliases = (name, name + '_deg', name + '_rad')
-                        if (any(key.lower() in aliases and full_coll._unmerged_contains(key)
-                                for key in full_coll.keys())
-                                and any(key in families[coll['family']] for key in aliases)
-                                and not any(key in overwritten_keys for key in aliases)):
-                            overwritten_keys.append(name)
+                    family_fields = {_FIELD_NAMES.get(key, key) for key in families[coll['family']]}
+                    overwritten_keys = [key for key in explicit if key in family_fields]
                     if len(overwritten_keys) > 0:
                         coll['overwritten_keys'] = overwritten_keys
                 else:
@@ -306,6 +318,10 @@ class CollimatorDatabase:
         and ``nemitt_y`` keys, including on serialization. The old ``emittance``
         mapping remains readable with a FutureWarning.
         Provide only one form per plane.
+
+        Instead of a pair, specify e.g. ``jaw_L`` and ``jaw_R`` or ``angle_L_deg``
+        and ``angle_R_deg``. Per-jaw settings replace the whole family value.
+        An omitted jaw or gap is open and an omitted angle or tilt is zero.
         """
         from .optics import _normalized_emittance, _validate_reference_emittance
         nemitt_x = _normalized_emittance(nemitt_x, gemitt_x, beta_gamma_rel, 'x')

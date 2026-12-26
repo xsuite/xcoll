@@ -14,6 +14,58 @@ path = Path(__file__).parent / 'data'
 
 
 @pytest.mark.xcother
+def test_per_jaw_settings(tmp_path):
+    data = {'nemitt_x': 3.5e-6, 'nemitt_y': 3.5e-6,
+            'families': {'f': {'length': 0.3, 'jaw_L': 0.075, 'jaw_R': -0.075}},
+            'collimators': {'a': {'family': 'f', 'angle_L': -89.99, 'angle_R': 0},
+                            'b': {'family': 'f', 'jaw_R': -0.02,
+                                  'angle_L_rad': 0, 'angle_R_deg': 45},
+                            'c': {'gap_L': 5, 'gap_R': -6, 'tilt_R_rad': 0.001}}}
+    file = tmp_path / 'collimators.json'
+    file.write_text(json.dumps(data))
+    db = xc.CollimatorDatabase.from_json(file)
+    assert db['a']['jaw'] == [0.075, -0.075]
+    assert db['a']['angle'] == [-89.99, 0]
+    assert db['b']['jaw'] == [None, -0.02]
+    assert db['b']['angle'] == [0, 45]
+    assert db['c']['gap'] == [5, -6]
+    assert db['c']['tilt'] == [0, 0.001]
+    saved = db.to_dict()
+    assert saved['collimators']['a']['angle_deg'] == [-89.99, 0]
+    assert saved['collimators']['b']['jaw'] == [None, -0.02]
+    assert xc.CollimatorDatabase.from_dict(saved).to_dict() == saved
+
+
+@pytest.mark.xcother
+def test_per_jaw_yaml_override(tmp_path):
+    file = tmp_path / 'collimators.yaml'
+    file.write_text("""
+    nemitt_x: 3.5e-6
+    nemitt_y: 3.5e-6
+    families:
+      - &F {jaw: 0.03, angle_deg: 15}
+    collimators:
+      a: {<<: *F, jaw_L: 0.02, jaw_R: -0.01, angle_R_rad: 0.7853981633974483}
+    """)
+    db = xc.CollimatorDatabase.from_yaml(file)
+    saved = db.to_dict()['collimators']['a']
+    assert saved['jaw'] == [0.02, -0.01]
+    assert saved['angle_deg'] == pytest.approx([0, 45])
+
+
+@pytest.mark.xcother
+@pytest.mark.parametrize('settings', [
+    {'jaw': 0.01, 'jaw_L': 0.02},
+    {'gap': 5, 'gap_R': -6},
+    {'gap': 5, 'angle_deg': 20, 'angle_R': 45},
+    {'gap': 5, 'tilt_L_rad': 0.001, 'tilt_L_deg': 1},
+])
+def test_conflicting_per_jaw_settings(settings):
+    with pytest.raises(ValueError, match='Use only one'):
+        xc.CollimatorDatabase(collimator_dict={'c': settings}, nemitt_x=3e-6, nemitt_y=3e-6)
+
+
+@pytest.mark.xcother
 def test_loading():
     colldb_1 = xc.CollimatorDatabase.from_yaml(path / 'colldb_lhc_run3.yaml', beam=1, ignore_crystals=False)
     colldb_2 = xc.CollimatorDatabase.from_yaml(path / 'colldb_lhc_run3_b1.yaml', ignore_crystals=False)
