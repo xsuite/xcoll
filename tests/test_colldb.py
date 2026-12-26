@@ -78,6 +78,34 @@ def test_per_jaw_yaml_family_overrides(tmp_path):
 
 
 @pytest.mark.xcother
+@pytest.mark.parametrize('settings', [
+    'angle: 0, jaw_l: 0.01, <<: *Base',
+    '<<: *Base, angle: 0, jaw_l: 0.01',
+])
+def test_yaml_mixed_case_merge_order(tmp_path, settings):
+    file = tmp_path / 'collimators.yaml'
+    file.write_text(f"""
+    nemitt_x: 3.5e-6
+    nemitt_y: 3.5e-6
+    families:
+      - &Root {{angle: 10, jaw_l: 0.04}}
+      - &Base {{<<: *Root, Angle: 15, jaw_L: 0.03}}
+      - &Child {{{settings}}}
+    collimators:
+      direct: {{{settings}}}
+      inherited: {{<<: *Child}}
+    """)
+    db = xc.CollimatorDatabase.from_yaml(file)
+    assert db['base']['angle'] == 15
+    for name in ('direct', 'child', 'inherited'):
+        assert db[name]['angle'] == 0
+        assert db[name]['jaw'] == [0.01, None]
+    saved = db.to_dict()
+    assert saved['collimators']['direct']['angle_deg'] == 0
+    assert saved['families']['child']['jaw'] == [0.01, None]
+
+
+@pytest.mark.xcother
 def test_per_jaw_yaml_open_gap(tmp_path):
     file = tmp_path / 'collimators.yaml'
     file.write_text("""

@@ -243,7 +243,8 @@ class CollimatorDatabase:
             file = Path(file).resolve()
             with file.open('r') as fid:
                 dct = yaml.load(fid)
-        dct = _dict_keys_to_lower(dct)
+        # Keep original field spellings until we know which aliases were inherited.
+        dct = {key.lower(): value for key, value in dct.items()}
 
         # If the CollimatorDatabase uses YAML merging, we need a bit of hackery to get the
         # family names from the tags (anchors/aliases)
@@ -265,26 +266,28 @@ class CollimatorDatabase:
             # A merged mapping still contains aliases superseded by an intermediate
             # family. Use the nearest explicit definition of each whole jaw field.
             def jaw_aliases(mapping):
-                aliases = {key.lower() for key in mapping if mapping._unmerged_contains(key)}
-                aliases.intersection_update(_FIELD_NAMES)
+                aliases = {key for key in mapping
+                           if key.lower() in _FIELD_NAMES and mapping._unmerged_contains(key)}
                 for parent in mapping.merge:
                     if isinstance(parent, tuple):  # Older ruamel: (position, mapping)
                         parent = parent[1]
-                    fields = {_FIELD_NAMES[key] for key in aliases}
-                    aliases.update(key for key in jaw_aliases(parent) if _FIELD_NAMES[key] not in fields)
+                    fields = {_FIELD_NAMES[key.lower()] for key in aliases}
+                    aliases.update(key for key in jaw_aliases(parent)
+                                   if _FIELD_NAMES[key.lower()] not in fields)
                 return aliases
 
             def resolve_jaw_overrides(settings, full_settings):
                 explicit = [key.lower() for key in full_settings
                             if full_settings._unmerged_contains(key)]
                 fields = [_FIELD_NAMES.get(key, key) for key in explicit]
-                for alias in _FIELD_NAMES.keys() - jaw_aliases(full_settings):
-                    settings.pop(alias, None)
-                return list(dict.fromkeys(fields))
+                aliases = jaw_aliases(full_settings)
+                resolved = {key.lower(): value for key, value in settings.items()
+                            if key.lower() not in _FIELD_NAMES or key in aliases}
+                return resolved, list(dict.fromkeys(fields))
 
             # We loop over family names to get the name tag ('anchor') of each family
             for fam, full_fam in zip(dct['families'], full_dct[famkey]):
-                resolve_jaw_overrides(fam, full_fam)
+                fam, _ = resolve_jaw_overrides(fam, full_fam)
                 if full_fam.anchor.value is None:
                     raise ValueError("Missing name tag / anchor in "
                                    + "CollimatorDatabase['families']!")
@@ -296,8 +299,9 @@ class CollimatorDatabase:
             beam = kwargs.get('beam', None)
             coll_dct = _get_coll_dct_by_beam(dct['collimators'], beam)
             full_coll_dct = _get_coll_dct_by_beam(full_dct[collkey], beam)
-            for coll, full_coll in zip(coll_dct.values(), full_coll_dct.values()):
-                explicit = resolve_jaw_overrides(coll, full_coll)
+            for name, full_coll in full_coll_dct.items():
+                coll, explicit = resolve_jaw_overrides(coll_dct[name], full_coll)
+                coll_dct[name] = coll
                 if 'gap' in coll and not isinstance(coll['gap'], (int, float, list)):
                     coll['gap'] = None
                 if 'family' in coll.keys():
