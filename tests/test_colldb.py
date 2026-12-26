@@ -107,6 +107,53 @@ def test_yaml_mixed_case_merge_order(tmp_path, settings):
 
 
 @pytest.mark.xcother
+@pytest.mark.parametrize('b1, b2', [('b1', 'b2'), ('B1', 'B2')])
+def test_yaml_beam_keys_preserve_family_overrides(tmp_path, b1, b2):
+    file = tmp_path / 'collimators.yaml'
+    file.write_text(f"""
+    nemitt_x: 3.5e-6
+    nemitt_y: 3.5e-6
+    families:
+      - &Root {{angle: 10, jaw_l: 0.04}}
+      - &Base {{<<: *Root, Angle: 15, jaw_L: 0.03}}
+    collimators:
+      {b1}:
+        Direct: {{angle: 0, jaw_l: 0.01, <<: *Base}}
+      {b2}:
+        Other: {{<<: *Base}}
+    """)
+    first = xc.CollimatorDatabase.from_yaml(file, beam=1)
+    assert first.collimator_names == ['direct']
+    assert first['direct']['family'] == 'base'
+    assert first['direct']['jaw'] == [0.01, None]
+    assert first.to_dict()['collimators']['direct']['angle_deg'] == 0
+    second = xc.CollimatorDatabase.from_yaml(file, beam='B2')
+    assert second.collimator_names == ['other']
+    assert second['other']['angle'] == 15
+    assert second['other']['jaw'] == [0.03, None]
+    with pytest.raises(ValueError, match='Need to specify a beam'):
+        xc.CollimatorDatabase.from_yaml(file)
+
+
+@pytest.mark.xcother
+def test_yaml_single_uppercase_beam(tmp_path):
+    file = tmp_path / 'collimators.yaml'
+    file.write_text("""
+    nemitt_x: 3.5e-6
+    nemitt_y: 3.5e-6
+    families:
+      - &Base {angle: 15, gap: 5}
+    collimators:
+      B1:
+        direct: {<<: *Base}
+    """)
+    db = xc.CollimatorDatabase.from_yaml(file)
+    assert db['direct']['angle'] == 15
+    with pytest.raises(ValueError, match='does not match'):
+        xc.CollimatorDatabase.from_yaml(file, beam=2)
+
+
+@pytest.mark.xcother
 @pytest.mark.parametrize('section', ['families', 'collimators', None])
 def test_yaml_merges_without_family_list(tmp_path, section):
     definitions = """\
