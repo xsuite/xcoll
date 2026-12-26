@@ -173,6 +173,49 @@ For PRs targeting main, we run the PR base revision first, then the PR merge com
 
 Successful paired comparisons are also saved under `pr-runs/<PR number>/` on `benchmark-results` and shown in the **Pull Requests** tab of the online dashboard. Open and closed/merged PRs are grouped separately, with unknown status retained if GitHub metadata is unavailable. Select a PR and a workflow run to inspect its saved comparison, including the workload parameters and physical observables. The results are frozen as measured: revisiting an old PR does not compare it again against today's physics baseline. The dashboard can recover previously suppressed timing ratios from the saved medians without changing the record or its physics checks. PR states are refreshed on dashboard deployment. The PR runner remains read-only; a separate, trusted `workflow_run` publisher validates the artefact, writes the compact record, and updates the website. The raw timing samples remain available only in the 90-day Actions artefact.
 
+### Compiler experiment
+
+The manually triggered [Xcoll compiler experiment](../../.github/workflows/xcoll-compiler-experiment.yml)
+uses the same exclusive CERN runner and uploads an
+Actions artefact (30-day retention). It never publishes to benchmark history.
+The `original` mode compares system GCC with Conda GCC 16.2 (default
+activation flags, stripped flags, and native architecture tuning).
+
+The `follow-up` mode compares six configurations:
+
+| Configuration | Compiler | Explicit optimisation |
+| --- | --- | --- |
+| `system` | System GCC | Xobjects default (-O3) |
+| `conda-gcc14` | Conda GCC 14 | -O3 |
+| `conda-gcc15` | Conda GCC 15 | -O3 |
+| `conda-no-flags` | Conda GCC 16.2 | -O3 (reference) |
+| `conda-gcc16-O2` | Conda GCC 16.2 | -O2 |
+| `conda-gcc16-no-math-errno` | Conda GCC 16.2 | -O3 -fno-math-errno |
+
+All six remove the Conda activation flags. GCC 14 and 15 have separate
+compiler-only prefixes, while Python and the installed Xsuite releases are
+shared. The compiler wrappers apply the diagnostic flags after Xobjects'
+own flags. Compiler builds remain sequential, and timed sessions alternate
+between forward and reverse configuration order. The follow-up measures
+only CFC block, CFC collimator hit, silicon crystal channelling, and CFC
+collimator miss (control). Use the same `xsuite_version` as the earlier
+experiment if possible.
+
+In the artefact, `summary.csv` contains median runtimes and speed-ups relative
+to the mode's reference configuration. `physics-differences.txt` reports
+differences in the recorded observables and the configured physics screening;
+this is not a particle-by-particle physics validation. The raw JSON contains
+individual timing rounds. Each configuration also records full compiler
+commands, build time, binary hashes, and hashes of the generated C sources.
+In follow-up mode, compiler defaults and linked libraries are also logged,
+and the script rejects compilation through its wrappers during measurements
+and checks that the prebuilt binary cache remains unchanged. Inspect
+`source-comparison.txt` for unexpected differences in generated inputs before
+attributing any performance changes to the toolchain. Different Conda
+toolchains can still have different implicit compiler defaults and sysroots.
+The `-fno-math-errno` option is diagnostic only; it changes the requirement
+for libm calls to set errno. No production compiler flags are changed.
+
 ### What is stored, and what is the baseline?
 
 There are two levels of storage:

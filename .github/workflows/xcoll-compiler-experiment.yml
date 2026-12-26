@@ -3,6 +3,11 @@ name: Xcoll compiler experiment (unpublished)
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'Original experiment or GCC version/optimisation follow-up'
+        type: choice
+        options: ['original', 'follow-up']
+        default: 'original'
       repeats:
         description: 'Number of sessions per compiler configuration'
         type: choice
@@ -37,9 +42,10 @@ jobs:
 
       - name: Run isolated compiler experiment
         env:
+          EXPERIMENT_MODE: ${{ inputs.mode }}
           REPEATS: ${{ inputs.repeats }}
           XSUITE_VERSION: ${{ inputs.xsuite_version }}
-        run: bash .github/scripts/compiler_experiment.sh --exclusive --output "$RUNNER_TEMP/xcoll-compiler-output-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --repeats "$REPEATS" --xsuite "$XSUITE_VERSION"
+        run: bash .github/scripts/compiler_experiment.sh --exclusive --output "$RUNNER_TEMP/xcoll-compiler-output-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --mode "$EXPERIMENT_MODE" --repeats "$REPEATS" --xsuite "$XSUITE_VERSION"
       - name: Upload experiment results (never publish as reference history)
         if: always()
         uses: actions/upload-artifact@v4
