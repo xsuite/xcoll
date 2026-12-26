@@ -43,9 +43,20 @@ def _normalise_jaw_fields(dct):
             if name in dct:
                 raise ValueError(f"Use only one of `{name}` or its per-jaw settings.")
             dct[name] = [dct.pop(left, default), dct.pop(right, default)]
+    if 'gap' in dct:
+        dct['gap'] = _normalise_gap(dct['gap'])
     if 'overwritten_keys' in dct:
         dct['overwritten_keys'] = list(dict.fromkeys(
             _FIELD_NAMES.get(key, key) for key in dct['overwritten_keys']))
+
+
+def _normalise_gap(value):
+    # YAML parses "none" as a string, unlike "null".
+    if isinstance(value, list):
+        return [_normalise_gap(side) for side in value]
+    if isinstance(value, str) and value.lower() == 'none':
+        return None
+    return value
 
 
 def _normalise_angle(dct, name, canonical_unit):
@@ -91,6 +102,8 @@ def _initialise_None(dct):
 def _dict_keys_to_lower(dct):
     if isinstance(dct, dict):
         return {k.lower(): _dict_keys_to_lower(v) for k,v in dct.items()}
+    elif isinstance(dct, list):
+        return [_dict_keys_to_lower(item) for item in dct]
     else:
         return dct
 
@@ -249,23 +262,34 @@ class CollimatorDatabase:
             collkey = [key for key in full_dct.keys() if key.lower() == 'collimators'][0]
             families = {}
 
-            # We loop over family names to get the name tag ('anchor') of each family
+            # A merged mapping still contains aliases superseded by an intermediate
+            # family. Use the nearest explicit definition of each whole jaw field.
+            def jaw_aliases(mapping):
+                aliases = {key.lower() for key in mapping if mapping._unmerged_contains(key)}
+                aliases.intersection_update(_FIELD_NAMES)
+                for parent in mapping.merge:
+                    if isinstance(parent, tuple):  # Older ruamel: (position, mapping)
+                        parent = parent[1]
+                    fields = {_FIELD_NAMES[key] for key in aliases}
+                    aliases.update(key for key in jaw_aliases(parent) if _FIELD_NAMES[key] not in fields)
+                return aliases
+
             def resolve_jaw_overrides(settings, full_settings):
                 explicit = [key.lower() for key in full_settings
                             if full_settings._unmerged_contains(key)]
                 fields = [_FIELD_NAMES.get(key, key) for key in explicit]
-                for alias, name in _FIELD_NAMES.items():
-                    if name in fields and alias not in explicit:
-                        settings.pop(alias, None)
+                for alias in _FIELD_NAMES.keys() - jaw_aliases(full_settings):
+                    settings.pop(alias, None)
                 return list(dict.fromkeys(fields))
 
+            # We loop over family names to get the name tag ('anchor') of each family
             for fam, full_fam in zip(dct['families'], full_dct[famkey]):
                 resolve_jaw_overrides(fam, full_fam)
                 if full_fam.anchor.value is None:
                     raise ValueError("Missing name tag / anchor in "
                                    + "CollimatorDatabase['families']!")
                 # We get the anchor from the rt yaml, and use it as key in the families dict
-                families[full_fam.anchor.value.lower()] = {f.lower(): v for f, v in fam.items()}
+                families[full_fam.anchor.value.lower()] = fam
             dct['families'] = families
 
             # Now we need to loop over each collimator, and verify which family was used

@@ -54,6 +54,54 @@ def test_per_jaw_yaml_override(tmp_path):
 
 
 @pytest.mark.xcother
+def test_per_jaw_yaml_family_overrides(tmp_path):
+    file = tmp_path / 'collimators.yaml'
+    file.write_text("""
+    nemitt_x: 3.5e-6
+    nemitt_y: 3.5e-6
+    families:
+      - &Base {jaw_L: 0.04, jaw_R: -0.03, Angle: 15}
+      - &Pair {<<: *Base, jaw: 0.02, angle_R_deg: 30}
+      - &Side {<<: *Base, jaw_R: -0.01}
+    collimators:
+      a: {<<: *Pair}
+      b: {<<: *Side}
+      c: {<<: *Pair, angle: 0}
+    """)
+    db = xc.CollimatorDatabase.from_yaml(file)
+    assert db['base']['jaw'] == [0.04, -0.03]
+    assert db['a']['jaw'] == db['pair']['jaw'] == 0.02
+    assert db['a']['angle'] == db['pair']['angle'] == [0, 30]
+    assert db['b']['jaw'] == db['side']['jaw'] == [None, -0.01]
+    assert db['b']['angle'] == 15
+    assert db.to_dict()['collimators']['c']['angle_deg'] == 0
+
+
+@pytest.mark.xcother
+def test_per_jaw_yaml_open_gap(tmp_path):
+    file = tmp_path / 'collimators.yaml'
+    file.write_text("""
+    nemitt_x: 3.5e-6
+    nemitt_y: 3.5e-6
+    families:
+      - &F {gap_L: 5, gap_R: None}
+    collimators:
+      a: {<<: *F}
+      b: {<<: *F, gap_L: none, gap_R: -4}
+      c: {<<: *F, gap: [null, -4]}
+      d: {<<: *F, gap: none}
+    """)
+    db = xc.CollimatorDatabase.from_yaml(file)
+    assert db['a']['gap'] == db['f']['gap'] == [5, None]
+    assert db['b']['gap'] == db['c']['gap'] == [None, -4]
+    assert db['d']['gap'] is None
+    saved = db.to_dict()
+    assert saved['families']['f']['gap'] == [5, None]
+    assert saved['collimators']['b']['gap'] == [None, -4]
+    assert xc.CollimatorDatabase.from_dict(saved).to_dict() == saved
+
+
+@pytest.mark.xcother
 @pytest.mark.parametrize('settings', [
     {'jaw': 0.01, 'jaw_L': 0.02},
     {'gap': 5, 'gap_R': -6},
