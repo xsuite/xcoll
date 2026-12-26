@@ -6,6 +6,7 @@
 import json
 import pytest
 from pathlib import Path
+from textwrap import indent
 
 import xcoll as xc
 
@@ -103,6 +104,38 @@ def test_yaml_mixed_case_merge_order(tmp_path, settings):
     saved = db.to_dict()
     assert saved['collimators']['direct']['angle_deg'] == 0
     assert saved['families']['child']['jaw'] == [0.01, None]
+
+
+@pytest.mark.xcother
+@pytest.mark.parametrize('section', ['families', 'collimators', None])
+def test_yaml_merges_without_family_list(tmp_path, section):
+    definitions = """\
+root: &Root {angle: 10, jaw_l: 0.04}
+base: &Base {<<: *Root, Angle: 15, jaw_L: 0.03}
+child: {<<: *Base, angle: 0, jaw_l: 0.01}
+"""
+    direct = 'direct: {angle: 0, jaw_l: 0.01, <<: *Base}\n'
+    if section == 'families':
+        text = 'families:\n' + indent(definitions, '  ')
+        text += 'collimators:\n  inherited: {family: child}\n  ' + direct
+    elif section == 'collimators':
+        text = 'collimators:\n' + indent(definitions + direct, '  ')
+    else:
+        text = definitions + direct
+    file = tmp_path / 'collimators.yaml'
+    file.write_text(text)
+    db = xc.CollimatorDatabase.from_yaml(file, nemitt_x=3.5e-6, nemitt_y=3.5e-6)
+    assert db['base']['angle'] == 15
+    assert db['direct']['family'] is None
+    for name in ('direct', 'child'):
+        assert db[name]['angle'] == 0
+        assert db[name]['jaw'] == [0.01, None]
+    if section == 'families':
+        assert db['inherited']['family'] == 'child'
+        assert db['inherited']['angle'] == 0
+        assert db['inherited']['jaw'] == [0.01, None]
+    saved = db.to_dict()
+    assert xc.CollimatorDatabase.from_dict(saved).to_dict() == saved
 
 
 @pytest.mark.xcother

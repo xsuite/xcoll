@@ -236,32 +236,17 @@ class CollimatorDatabase:
         # Only do the import here, as to not force people to install
         # ruamel if they don't load CollimatorDatabase yaml's
         from ruamel.yaml import YAML
-        yaml = YAML(typ='safe')
-        if isinstance(file, io.IOBase):
-            dct = yaml.load(file)
-        else:
-            file = Path(file).resolve()
-            with file.open('r') as fid:
-                dct = yaml.load(fid)
+        source = file.read() if isinstance(file, io.IOBase) else Path(file).read_text()
+        dct = YAML(typ='safe').load(source)
         # Keep original field spellings until we know which aliases were inherited.
         dct = {key.lower(): value for key, value in dct.items()}
 
-        # If the CollimatorDatabase uses YAML merging, we need a bit of hackery to get the
-        # family names from the tags (anchors/aliases)
-        _yaml_merged = False
-        if 'families' in dct.keys() and not isinstance(dct['families'], dict):
-            _yaml_merged = True
-
-            # First we load a round-trip yaml
-            yaml = YAML()
-            if isinstance(file, io.IOBase):
-                full_dct = yaml.load(file)
-            else:
-                with open(file, 'r') as fid:
-                    full_dct = yaml.load(fid)
-            famkey = [key for key in full_dct.keys() if key.lower() == 'families'][0]
-            collkey = [key for key in full_dct.keys() if key.lower() == 'collimators'][0]
-            families = {}
+        # Only list-form families use anchors as family names. Ordinary YAML
+        # merges can also occur in named families or standalone collimators.
+        _yaml_merged = 'families' in dct and not isinstance(dct['families'], dict)
+        merge_key = b'<<' if isinstance(source, bytes) else '<<'
+        if _yaml_merged or merge_key in source:
+            full_dct = {key.lower(): value for key, value in YAML().load(source).items()}
 
             # A merged mapping still contains aliases superseded by an intermediate
             # family. Use the nearest explicit definition of each whole jaw field.
@@ -285,8 +270,22 @@ class CollimatorDatabase:
                             if key.lower() not in _FIELD_NAMES or key in aliases}
                 return resolved, list(dict.fromkeys(fields))
 
+            if not _yaml_merged:
+                def resolve_merges(mapping, full_mapping):
+                    for key, child in full_mapping.items():
+                        if not isinstance(child, dict):
+                            continue
+                        if child.merge:
+                            mapping[key], _ = resolve_jaw_overrides(mapping[key], child)
+                        else:
+                            resolve_merges(mapping[key], child)
+
+                resolve_merges(dct, full_dct)
+                return cls.from_dict(dct, **kwargs)
+
             # We loop over family names to get the name tag ('anchor') of each family
-            for fam, full_fam in zip(dct['families'], full_dct[famkey]):
+            families = {}
+            for fam, full_fam in zip(dct['families'], full_dct['families']):
                 fam, _ = resolve_jaw_overrides(fam, full_fam)
                 if full_fam.anchor.value is None:
                     raise ValueError("Missing name tag / anchor in "
@@ -298,7 +297,7 @@ class CollimatorDatabase:
             # Now we need to loop over each collimator, and verify which family was used
             beam = kwargs.get('beam', None)
             coll_dct = _get_coll_dct_by_beam(dct['collimators'], beam)
-            full_coll_dct = _get_coll_dct_by_beam(full_dct[collkey], beam)
+            full_coll_dct = _get_coll_dct_by_beam(full_dct['collimators'], beam)
             for name, full_coll in full_coll_dct.items():
                 coll, explicit = resolve_jaw_overrides(coll_dct[name], full_coll)
                 coll_dct[name] = coll
