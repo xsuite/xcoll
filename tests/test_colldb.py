@@ -136,6 +136,38 @@ def test_yaml_beam_keys_preserve_family_overrides(tmp_path, b1, b2):
 
 
 @pytest.mark.xcother
+@pytest.mark.parametrize('second_beam', [
+    '*B1',
+    '{<<: *B1, c2: {<<: *Base, angle: 5, jaw_l: 0.02}}',
+    '{<<: *B1, c2: {<<: *Base, angle_deg: 5, jaw_l: 0.02}}',
+])
+def test_yaml_shared_beam_mappings(tmp_path, second_beam):
+    file = tmp_path / 'collimators.yaml'
+    file.write_text(f"""
+    nemitt_x: 3.5e-6
+    nemitt_y: 3.5e-6
+    families:
+      root: &Root {{angle: 10, jaw_R: -0.03}}
+      base: &Base {{<<: *Root, Angle: 25, jaw_l: 0.04}}
+    collimators:
+      b1: &B1 {{c1: {{<<: *Base, length: 0.6}}}}
+      b2: {second_beam}
+    """)
+    first = xc.CollimatorDatabase.from_yaml(file, beam=1)
+    second = xc.CollimatorDatabase.from_yaml(file, beam=2)
+    for db in (first, second):
+        assert db['c1']['angle'] == 25
+        assert db['c1']['jaw'] == [0.04, None]
+        assert db['c1']['length'] == 0.6
+    assert first.collimator_names == ['c1']
+    if second_beam == '*B1':
+        assert first.to_dict() == second.to_dict()
+    else:
+        assert second['c2']['angle'] == 5
+        assert second['c2']['jaw'] == [0.02, None]
+
+
+@pytest.mark.xcother
 def test_yaml_single_uppercase_beam(tmp_path):
     file = tmp_path / 'collimators.yaml'
     file.write_text("""

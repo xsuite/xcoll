@@ -269,16 +269,20 @@ class CollimatorDatabase:
 
             if not _yaml_merged:
                 def resolve_merges(mapping, full_mapping):
+                    # Aliases can share a beam mapping. Always read the original
+                    # field spellings, even when another beam used it first.
+                    resolved = mapping.copy()
                     for key, child in full_mapping.items():
                         if not isinstance(child, dict):
                             continue
-                        if child.merge:
-                            mapping[key], _ = resolve_jaw_overrides(mapping[key], child)
-                        else:
-                            resolve_merges(mapping[key], child)
+                        # A merged beam can itself contain merged collimators.
+                        value = resolve_merges(mapping[key], child)
+                        if child.merge and not all(isinstance(v, dict) for v in child.values()):
+                            value, _ = resolve_jaw_overrides(value, child)
+                        resolved[key] = value
+                    return resolved
 
-                resolve_merges(dct, full_dct)
-                return cls.from_dict(dct, **kwargs)
+                return cls.from_dict(resolve_merges(dct, full_dct), **kwargs)
 
             # We loop over family names to get the name tag ('anchor') of each family
             families = {}
