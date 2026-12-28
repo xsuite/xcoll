@@ -70,7 +70,7 @@ double LocalParticle_get_energy(LocalParticle* part){
 /*gpufun*/
 double drift_zeta_single(double rvv, double xp, double yp, double length){
     double const rv0v = 1./rvv;
-    double const dzeta = 1 - rv0v * (1. + (pow(xp,2.) + pow(yp,2.))/2.);
+    double const dzeta = 1 - rv0v * (1. + (xp*xp + yp*yp)/2.);
     return length * dzeta;
 }
 
@@ -92,7 +92,7 @@ void RandomRutherford_set_by_xcoll_material(RandomRutherfordData ran, MaterialDa
     double const hcut = MaterialData_get__hcut(material);
     double const lcut = 0.0009982;
     double const c = 0.8561e3; // TODO: Where tha fuck does this come from??
-    double B = c*pow(emr,2);
+    double B = c*emr*emr;
     RandomRutherford_set(ran, A, B, lcut, hcut);
 }
 
