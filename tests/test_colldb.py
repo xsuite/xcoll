@@ -50,6 +50,34 @@ def test_loading_no_merge():
 
 
 @pytest.mark.xcother
+def test_yaml_merged_gap_pairs(tmp_path):
+    path = tmp_path / 'colldb.yaml'
+    path.write_text("""
+    nemitt_x: 3.5e-6
+    nemitt_y: 3.5e-6
+    families:
+      - &F {gap: [6, -7.5]}
+    collimators:
+      inherited: {<<: *F}
+      overridden: {<<: *F, gap: [4.5, -5]}
+      open_left: {<<: *F, gap: [null, -3]}
+      scalar: {<<: *F, gap: 5}
+      opened: {<<: *F, gap: null}
+    """)
+    db = xc.CollimatorDatabase.from_yaml(path)
+    assert db['inherited']['gap'] == [6, -7.5]
+    assert db['overridden']['gap'] == [4.5, -5]
+    assert db['open_left']['gap'] == [None, -3]
+    assert db['scalar']['gap'] == 5
+    assert db['opened']['gap'] is None
+
+    saved = db.to_dict()
+    assert saved['families']['f']['gap'] == [6, -7.5]
+    assert 'gap' not in saved['collimators']['inherited']
+    assert saved['collimators']['overridden']['gap'] == [4.5, -5]
+
+
+@pytest.mark.xcother
 def test_loading_crystals():
     colldb_1 = xc.CollimatorDatabase.from_yaml(path / 'colldb_lhc_run3.yaml', beam=1)
     colldb_2 = xc.CollimatorDatabase.from_yaml(path / 'colldb_lhc_run3.yaml', beam=1, ignore_crystals=False)

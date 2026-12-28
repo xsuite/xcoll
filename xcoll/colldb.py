@@ -254,7 +254,8 @@ class CollimatorDatabase:
             full_coll_dct = _get_coll_dct_by_beam(full_dct[collkey], beam)
             for coll, full_coll in zip(coll_dct.values(), full_coll_dct.values()):
                 resolve_angular_overrides(coll, full_coll)
-                if not isinstance(coll['gap'], (int,float)):
+                gap = coll['gap']
+                if not isinstance(gap, (int, float)) and not (isinstance(gap, list) and len(gap) == 2):
                     coll['gap'] = None
                 if 'family' in coll.keys():
                     raise ValueError(f"Error in {coll}: Cannot use merging for families "
