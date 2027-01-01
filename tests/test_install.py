@@ -222,7 +222,7 @@ def test_install_single_existing_marker(beam, aper):
             break
     tt = line.get_table()
     pos_centre = tt['s', name] + line[name].length/2
-    coll = xc.EverestCollimator(length=0.6, angle_rad=np.deg2rad(90), _context=test_context,
+    coll = xc.EverestCollimator(length=0.6, angle_rad=np.deg2rad(90),
                                 material=xc.materials.MolybdenumGraphite)
     line.xcoll.collimators.install(
                             name,

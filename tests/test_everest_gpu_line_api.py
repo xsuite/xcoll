@@ -116,11 +116,11 @@ def test_generate_pencil_on_copied_gpu_line(test_context):
             for converging in (True, False):
                 for current in (line, copied):
                     coll = current.get('coll')
-                    coll.angle = angle
+                    coll.angle_rad = np.deg2rad(angle)
                     coll.gap = 6.
                     sign = 1 if converging else -1
-                    coll.tilt_L = coll.gap_L*coll.divergence + sign*1e-4
-                    coll.tilt_R = coll.gap_R*coll.divergence - sign*1e-4
+                    coll.tilt_L_rad = coll.gap_L*coll.divergence + sign*1e-4
+                    coll.tilt_R_rad = coll.gap_R*coll.divergence - sign*1e-4
                 # Default GPU context on the copied line, explicit GPU output
                 # on a CPU line, and explicit CPU output from a GPU line.
                 for current, kwargs, expected in (

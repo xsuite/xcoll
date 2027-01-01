@@ -310,7 +310,7 @@ def test_crystal_after_s_with_vlimit(geometry, test_context):
 
 @cache
 def _load_geometry_data():
-    with gzip.open(xc._pkg_root.parent / "tests" / "data" / "geometry.json", "rt", encoding="utf-8") as fp:
+    with gzip.open(xc._pkg_root.parent / "tests" / "data" / "geometry.json.gz", "rt", encoding="utf-8") as fp:
         return json.load(fp)
 
 def _generate_polygon_points(num_poly, tilt_L=0, tilt_R=0):

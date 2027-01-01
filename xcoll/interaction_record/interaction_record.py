@@ -125,7 +125,7 @@ class InteractionRecord(xt.BeamElement):
         self._io_buffer = io_buffer
         self._index.capacity = num_rows
         self._record_all_columns = record_all_columns
-        self._recorded_columns = recorded_columns
+        self._recorded_columns = ('_index', *recorded_columns)
         self._recording_elements = {
             name: el for name, el in zip(names, elements)
         }
@@ -177,6 +177,12 @@ class InteractionRecord(xt.BeamElement):
     def io_buffer(self):
         if hasattr(self, '_io_buffer'):
             return self._io_buffer
+
+    @property
+    def capacity(self):
+        warn("`capacity` in the InteractionRecord is deprecated. Use "
+             "`num_rows` instead.", FutureWarning)
+        return self.num_rows
 
     @property
     def num_rows(self):

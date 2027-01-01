@@ -8,6 +8,7 @@ from warnings import warn
 
 import xtrack as xt
 import xpart as xp
+import xobjects as xo
 
 from .beam_elements import collimator_classes, BaseCrystal
 
@@ -26,7 +27,9 @@ def generate_pencil_on_collimator(line, name, num_particles, *, side='+-', penci
         raise ValueError("Need to provide a valid collimator!")
     if not coll.optics_ready():
         raise ValueError("Need to assign optics to collimators before generating pencil distribution!")
-    kwargs.setdefault('_context', coll._buffer.context)
+    context = kwargs.pop('_context', None)
+    if context is None:
+        context = coll._buffer.context
 
     num_particles = int(num_particles)
     if _capacity is None and _longitudinal_coords is None:
@@ -91,14 +94,14 @@ def generate_pencil_on_collimator(line, name, num_particles, *, side='+-', penci
                                 impact_parameter=impact_parameter, _capacity=_capacity_plus,
                                 side='+', pencil_spread=pencil_spread, twiss=twiss,
                                 _longitudinal_coords=[zeta_plus, delta_plus],
-                                **kwargs)
+                                _context=context, **kwargs)
             part_min = generate_pencil_on_collimator(line=line, name=name, num_particles=num_min,
                                 impact_parameter=impact_parameter, _capacity=_capacity_min,
                                 side='-', pencil_spread=pencil_spread, twiss=twiss,
                                 _longitudinal_coords=[zeta_min, delta_min],
-                                **kwargs)
+                                _context=context, **kwargs)
 
-            part = xt.Particles.merge([part_plus, part_min])
+            part = xt.Particles.merge([part_plus, part_min], _context=context)
             part.start_tracking_at_element = part_plus.start_tracking_at_element
             assert part.start_tracking_at_element == part_min.start_tracking_at_element
             return part
@@ -114,7 +117,6 @@ def generate_pencil_on_collimator(line, name, num_particles, *, side='+-', penci
         kwargs = dict(kwargs, W_matrix=tw_init.W_matrix, particle_on_co=tw_init.particle_on_co)
 
     # Build the particles
-    context = kwargs.get('_context', None)
     if plane == 'x':
         part = line.build_particles(
                 x=pencil, px=p_pencil, y_norm=transverse_norm, py_norm=p_transverse_norm,
@@ -131,7 +133,7 @@ def generate_pencil_on_collimator(line, name, num_particles, *, side='+-', penci
     part._init_random_number_generator()
 
     if match_at_exit:
-        dri = xt.Drift(length=-coll.length, _context=context)
+        dri = xt.Drift(length=-coll.length, _context=part._context)
         dri.track(part)
         entrance_index = line.element_names.index(name)
         part.start_tracking_at_element = entrance_index
@@ -237,6 +239,17 @@ def _generate_4D_pencil_one_jaw(line, name, num_particles, plane, side, impact_p
                                              nemitt_y=coll.reference_optics.nemitt_y)
     sigma = beam_sizes[f'sigma_{plane}'][0]
     dr_sigmas = pencil_spread/sigma
+
+    # Xpart constructs the pencil using NumPy. Keep these intermediate
+    # particles on the host even when the line is on an accelerator. The
+    # destination context is used only for the final particles.
+    if not isinstance(line._context, xo.ContextCpu):
+        if len(tw_at_s.s) == 1 and kwargs.keys() <= {'method'} and (
+                kwargs.get('method', tw_at_s.method) == tw_at_s.method):
+            tw_init = tw_at_s.get_twiss_init(at_element=0)
+            kwargs = dict(kwargs, W_matrix=tw_init.W_matrix,
+                          particle_on_co=tw_init.particle_on_co)
+        kwargs = dict(kwargs, _context=xo.context_default)
 
     # Collimator plane: generate pencil distribution
     pencil, p_pencil = xp.generate_2D_pencil_with_absolute_cut(

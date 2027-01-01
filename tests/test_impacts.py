@@ -80,7 +80,7 @@ def test_impacts_single_collimator(test_context):
         record_exits=True,
         columns=['s_before', 'x_before'],
         capacity=5*num_part,
-        context=test_context
+        _context=test_context
     )
     coll.track(part)
     if not isinstance(test_context, xo.ContextCpu):
@@ -157,7 +157,7 @@ def test_impacts_selected_columns_to_pandas(test_context):
         columns=['particle_id_before', 'x_before'], _context=test_context)
 
     assert impacts._recorded_columns == (
-        'at_turn', 'at_element', 'shape_id', '_inter',
+        '_index', 'at_turn', 'at_element', 'shape_id', '_inter',
         'particle_id_before', 'x_before')
     assert impacts._record_all_columns == 0
     assert len(impacts.at_turn) == 2
@@ -193,12 +193,13 @@ def test_impacts_selected_columns_tracking(test_context):
         _context=test_context)
     impacts = xc.InteractionRecord(
         elements=[coll], columns=['particle_id_before', 'x_before'],
-        record_impacts=True, record_exits=True, num_rows=10,
+        record_impacts=True, record_exits=True, capacity=10,
         _context=test_context)
     coll.track(part)
 
     n_rows = impacts._index.num_recorded
     assert n_rows > 0
+    assert impacts.capacity == 10
     assert impacts.num_rows == 10
     assert impacts.io_buffer_capacity >= 10
     assert len(impacts.particle_id_before) == 10
