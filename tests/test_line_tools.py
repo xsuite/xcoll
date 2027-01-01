@@ -15,6 +15,7 @@ from xobjects.test_helpers import for_all_test_contexts
 path = Path(__file__).parent / 'data'
 
 
+@pytest.mark.xcother
 def test_line_api_facade():
     line = xt.Line(elements=[], element_names=[])
     assert isinstance(line.xcoll, xc.XcollLineAPI)

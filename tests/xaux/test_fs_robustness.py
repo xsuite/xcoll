@@ -18,6 +18,9 @@ from xcoll.xaux.fs import AfsPath, EosPath, LocalPath, cp, mv, size_expand
 from xcoll.xaux.fs import io, eos_methods
 
 
+pytestmark = pytest.mark.xaux
+
+
 def test_lexical_equality_and_hash(tmp_path):
     file = FsPath(tmp_path / 'file')
     file.touch()

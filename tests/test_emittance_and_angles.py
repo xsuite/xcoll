@@ -17,6 +17,9 @@ import xcoll as xc
 from xcoll.initial_distribution import generate_delta_from_dispersion
 
 
+pytestmark = pytest.mark.xcother
+
+
 @pytest.mark.parametrize('cls', [xc.BlackAbsorber, xc.BlackCrystal])
 @pytest.mark.parametrize('legacy,expected', [
     (3.5e-6, (3.5e-6, 3.5e-6)),

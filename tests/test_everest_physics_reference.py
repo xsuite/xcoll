@@ -60,6 +60,10 @@ from everest_initial_particles import (
 )
 
 
+# Physics-reference infrastructure tests must also be collected by marker.
+pytestmark = pytest.mark.everest
+
+
 @pytest.fixture(scope='session')
 def physics_context():
     return xo.ContextCpu()

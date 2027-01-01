@@ -18,6 +18,9 @@ from xcoll.xaux import filelock
 from xcoll.xaux.filelock import FileLock
 
 
+pytestmark = pytest.mark.xaux
+
+
 def _child_lock(path, timeout=1):
     script = ("import sys, runpy; FileLock = runpy.run_path(sys.argv[1])['FileLock']; "
               "lock = FileLock(sys.argv[2], timeout=float(sys.argv[3])); "

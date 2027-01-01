@@ -3,11 +3,14 @@
 # Copyright (c) CERN, 2026.                 #
 # ######################################### #
 
+import pytest
+
 import xcoll as xc
 from xcoll._xobjects import get_build_info
 from xcoll.xaux import FsPath
 
 
+@pytest.mark.xcother
 def test_build_hook_does_not_load_fluka(monkeypatch, tmp_path):
     def fail():
         raise AssertionError('The build hook must not initialise FLUKA!')

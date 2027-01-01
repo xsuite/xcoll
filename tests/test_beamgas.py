@@ -20,6 +20,8 @@ from xcoll.beamgas.cross_sections import (
 )
 
 
+pytestmark = pytest.mark.xcother
+
 #############################################################
 # Shared parameters
 #############################################################

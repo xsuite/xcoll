@@ -14,6 +14,9 @@ from xcoll.xaux.fileio import _atomic_json_dump
 from xcoll.xaux import FsPath
 
 
+pytestmark = pytest.mark.xcother
+
+
 def test_concurrent_fedb_initialisation(tmp_path):
     fedb = tmp_path / 'fedb'
     env = dict(os.environ, XCOLL_PATH=str(tmp_path / 'xcoll'),

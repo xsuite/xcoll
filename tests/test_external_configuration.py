@@ -15,6 +15,9 @@ from xcoll.package_env import BaseInterface
 from xcoll.scattering_routines.geant4.environment import Geant4Interface
 
 
+pytestmark = pytest.mark.xcother
+
+
 def test_environment_storage(monkeypatch, tmp_path):
     for key in ['XCOLL_PATH', 'XCOLL_CONFIG_PATH', 'XCOLL_CONFIG_FILE',
                 'XCOLL_LIB_PATH', 'XCOLL_DATA_PATH']:

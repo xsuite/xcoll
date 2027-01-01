@@ -368,6 +368,7 @@ def test_generic_tank_size():
     assert 'RPP GEN_T  -50 50 -50 50' in tank
     assert 'RPP GEN_I  -50 50 -50 50' in tank
 
+@pytest.mark.xcother
 @pytest.mark.parametrize('cls', [xc.FlukaPrototype, xc.FlukaAssembly])
 def test_fluka_explicit_angle_units(cls, monkeypatch):
     monkeypatch.setattr(xc.FlukaPrototype, '_registry', [])
@@ -432,6 +433,7 @@ def _write_metadata(directory, filename, *, series, tag, cls='FlukaAssembly', **
     return path
 
 
+@pytest.mark.xcother
 def test_bundled_fedb_metadata_updates_automatically(fedb_interface):
     interface, template = fedb_interface
     filename = 'test_bundled.lbp.json'
@@ -448,6 +450,7 @@ def test_bundled_fedb_metadata_updates_automatically(fedb_interface):
     assert installed.read_bytes() == current.read_bytes()
 
 
+@pytest.mark.xcother
 def test_obsolete_fedb_metadata_requires_reimport(fedb_interface, tmp_path):
     interface, template = fedb_interface
     source = FsPath(tmp_path / 'external')
@@ -480,6 +483,7 @@ def test_obsolete_fedb_metadata_requires_reimport(fedb_interface, tmp_path):
     assert (interface.fedb / 'assemblies' / 'test_assembly.lbp').read_text() == 'new geometry'
 
 
+@pytest.mark.xcother
 def test_custom_obsolete_fedb_metadata_is_preserved(fedb_interface, tmp_path):
     interface, template = fedb_interface
     path = _write_metadata(interface.fedb / 'metadata', 'custom_assembly.lbp.json',
