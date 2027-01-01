@@ -6,9 +6,10 @@ import subprocess
 
 import pytest
 
-from benchmarks.input_hashes import input_hashes, lhc_input_hashes, SEMANTIC_HASH_VERSION
+from benchmarks.xcoll.input_hashes import input_hashes, lhc_input_hashes, SEMANTIC_HASH_VERSION
 from benchmarks.perf.metrics import load_config, workload_differences
-from benchmarks.perf import pr_compare, report, rolling_physics
+from ci import pr_compare, rolling_physics
+from dashboard import report
 
 OLD = '10fb6746913e508d12f758d7596221b5ec3d8656eed96bd41ef2373acfd00989'
 NEW = 'b136c1733c79b0f1438b4d041ec3ab75b6a85a8196663caabf9eacfaebe8272e'
@@ -75,7 +76,7 @@ def test_historical_hashes_and_protocol():
 
 
 def test_recover_archived_ratios_without_mutating_physics():
-    row = {'base': .1, 'candidate': .125, 'delta': None,
+    row = {'name': 'bench_example', 'base': .1, 'candidate': .125, 'delta': None,
            'timing_status': 'Incompatible workload',
            'base_workload': {'collimator_database_sha256': OLD},
            'candidate_workload': {'collimator_database_sha256': NEW},
@@ -100,7 +101,7 @@ def test_recover_archived_ratios_without_mutating_physics():
 
 
 def test_reclassify_archived_timing_without_relabelling_physics():
-    row = {'base': .1, 'candidate': .125, 'delta': 25.,
+    row = {'name': 'bench_example', 'base': .1, 'candidate': .125, 'delta': 25.,
            'timing_status': 'Comparable',
            'base_workload': {'db_sha256': 'a', 'db_semantic_sha256': 's'},
            'candidate_workload': {'db_sha256': 'b', 'db_semantic_sha256': 's'},
@@ -129,7 +130,7 @@ def test_compact_history_retains_input_fingerprints():
 
 @pytest.mark.skipif(shutil.which('node') is None, reason='Node.js not available')
 def test_dashboard_workload_policy_and_pr_groups():
-    template = (Path(__file__).resolve().parents[1] / 'perf/templates/dashboard.html').read_text()
+    template = (Path(__file__).resolve().parents[2] / '.github/dashboard/dashboard.html').read_text()
     compare = template[template.index('function workloadDifferences('):template.index('const nameShort=')]
     pr = template[template.index('function qualifiedPRTiming('):template.index('function fillPRs(')]
     checks = r"""

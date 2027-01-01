@@ -7,7 +7,8 @@ from pathlib import Path
 
 BENCH = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BENCH))
-from perf import machine, report
+from perf import machine
+from dashboard import report
 
 
 def _saved_run(tmp_path, *, name='BlackMetal3', version='0.13.0', profile='full',
@@ -81,8 +82,7 @@ def test_online_daily_release_mismatch_and_machine_name(tmp_path):
 
 def test_dashboard_header_has_four_labels():
     from pathlib import Path
-    template = (Path(__file__).resolve().parents[1] / 'perf' /
-                'templates' / 'dashboard.html').read_text()
+    template = (Path(__file__).resolve().parents[2] / '.github/dashboard/dashboard.html').read_text()
     assert '`Xcoll ${sec.release||' in template
     assert 'y:72' in template
     assert 'r.machine||r.physical_host' in template

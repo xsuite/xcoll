@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from benchmarks.perf import pr_compare, rolling_physics
+from ci import pr_compare, rolling_physics
 
 
 def sample(*, trigger='schedule', profile='full', median=.1, lost=.2, testbed='cern-openstack-xcoll-cpu-v1'):
@@ -78,9 +78,10 @@ def test_pr_new_missing_cases():
 
 @pytest.mark.skipif(shutil.which('node') is None, reason='Node.js not available for JS policy test')
 def test_dashboard_reference_policy():
-    template = (Path(__file__).resolve().parents[1] / 'perf/templates/dashboard.html').read_text()
+    template = (Path(__file__).resolve().parents[2] / '.github/dashboard/dashboard.html').read_text()
     # Exercise the actual browser reference function without a DOM dependency.
     script = template[template.index('function pointTime('):template.index('function selectedReference(')]
+    date_only = next(line for line in template.splitlines() if line.startswith('const dateOnly='))
     checks = """
 const assert = require('node:assert/strict');
 function compatible(a,b){return a.run.machine===b.run.machine&&a.e.signature===b.e.signature;}
@@ -105,4 +106,4 @@ const local=p('local','2026-11-10','06:00',80,'workflow_dispatch','local');
 const later=p('later','2026-11-12','06:00',90,'workflow_dispatch','local');
 assert.equal(heatReference(later,[later],[local,later],'scheduled').value,80);
 """
-    subprocess.run(['node','-e',script+checks], check=True, capture_output=True, text=True)
+    subprocess.run(['node','-e',date_only+script+checks], check=True, capture_output=True, text=True)

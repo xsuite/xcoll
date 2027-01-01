@@ -71,7 +71,7 @@ def _import_benchmark(path, monkeypatch, *, ready=True, crash_crystal=False, cra
 
 
 def test_fluka_crystal_failure_does_not_poison_collimator_cases(monkeypatch, tmp_path):
-    mod, engine = _import_benchmark(BENCH / 'bench_fluka.py', monkeypatch,
+    mod, engine = _import_benchmark(BENCH / 'xcoll' / 'bench_fluka.py', monkeypatch,
                                     crash_crystal=True)
     counter = iter(range(8))
     class PathFactory:
@@ -105,7 +105,7 @@ def test_fluka_crystal_failure_does_not_poison_collimator_cases(monkeypatch, tmp
 @pytest.mark.parametrize('name,fixture', [('fluka', 'fluka_cases'),
                                           ('geant4', 'geant4_cases')])
 def test_missing_engine_skips(monkeypatch, tmp_path, name, fixture):
-    mod, engine = _import_benchmark(BENCH / f'bench_{name}.py', monkeypatch, ready=False)
+    mod, engine = _import_benchmark(BENCH / 'xcoll' / f'bench_{name}.py', monkeypatch, ready=False)
     if name == 'fluka':
         args = (tmp_path,)
     else:
@@ -117,7 +117,7 @@ def test_missing_engine_skips(monkeypatch, tmp_path, name, fixture):
 
 
 def test_unrelated_fluka_crash_is_not_silently_skipped(monkeypatch, tmp_path):
-    mod, engine = _import_benchmark(BENCH / 'bench_fluka.py', monkeypatch,
+    mod, engine = _import_benchmark(BENCH / 'xcoll' / 'bench_fluka.py', monkeypatch,
                                     crash_collimator=True)
     class PathFactory:
         def mktemp(self, name):
@@ -134,7 +134,7 @@ def test_unrelated_fluka_crash_is_not_silently_skipped(monkeypatch, tmp_path):
 
 
 def test_fluka_crystal_cases_share_one_geometry(monkeypatch, tmp_path_factory):
-    mod, engine = _import_benchmark(BENCH / 'bench_fluka.py', monkeypatch)
+    mod, engine = _import_benchmark(BENCH / 'xcoll' / 'bench_fluka.py', monkeypatch)
     fixture = mod.fluka_cases.__wrapped__(tmp_path_factory)
     get_case = next(fixture)
     try:
@@ -152,11 +152,11 @@ def test_fluka_crystal_cases_share_one_geometry(monkeypatch, tmp_path_factory):
 def test_optional_markers_collected_by_default():
     ini = (BENCH / 'pytest.ini').read_text()
     assert 'not fluka and not geant4 and not gpu' not in ini
-    assert all(f'    {x}:' in ini for x in ('fluka', 'geant4', 'gpu'))
+    assert all(f'    {mark}:' in ini for mark in ('fluka', 'geant4', 'gpu'))
 
 
 def test_runtime_axis_is_sticky_and_separate():
-    html = (BENCH / 'perf/templates/dashboard.html').read_text()
+    html = (BENCH.parent / '.github/dashboard/dashboard.html').read_text()
     assert '.trend-y-axis{flex:' in html
     assert 'position:sticky;left:0' in html
     assert 'const yAxis=svg(' in html

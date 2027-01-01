@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from benchmarks.perf import pip_lock
+from ci import pip_lock
 
 
 CONDA = [

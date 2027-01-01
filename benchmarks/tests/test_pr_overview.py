@@ -8,7 +8,7 @@ import pytest
 
 @pytest.mark.skipif(shutil.which('node') is None, reason='Node.js not available for JS policy test')
 def test_pr_overview_policy():
-    template = (Path(__file__).resolve().parents[1] / 'perf/templates/dashboard.html').read_text()
+    template = (Path(__file__).resolve().parents[2] / '.github/dashboard/dashboard.html').read_text()
     # Run the actual dashboard policy functions, without browser dependencies.
     script = template[template.index('function prRunKey('):template.index('function fillPRs(')]
     checks = r"""

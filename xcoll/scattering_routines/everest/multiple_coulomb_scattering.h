@@ -24,7 +24,7 @@ double iterat(double a, double b, double dh, double s) {
     double ds = s;
     while (1) {
         ds = ds*0.5;
-        if (pow(s,3) < pow((a+b*s),2)) {
+        if (s*s*s < (a+b*s)*(a+b*s)) {
             s = s+ds;
         } else {
             s = s-ds;
@@ -51,7 +51,7 @@ double soln3(double a, double b, double dh, double smax) {
     }
     if (a == 0) {
         if (b > 0) {
-            s = pow(b,2);
+            s = b*b;
         } else {
             s = 0;
         }
@@ -61,7 +61,7 @@ double soln3(double a, double b, double dh, double smax) {
         return s;
     }
     if (b > 0) {
-        if (pow(smax,3) <= pow((a + b*smax),2)) {
+        if (smax*smax*smax <= (a + b*smax)*(a + b*smax)) {
             s = smax;
             return s;
         } else {
@@ -71,7 +71,7 @@ double soln3(double a, double b, double dh, double smax) {
     } else {
         double c = (-1*a)/b;
         if (smax < c) {
-            if ((pow(smax,3)) <= pow((a + b*smax),2)) {
+            if ((smax*smax*smax) <= (a + b*smax)*(a + b*smax)) {
                 s = smax;
                 return s;
             } else {
@@ -97,7 +97,7 @@ void scamcs(LocalParticle* part, double x0, double xp0, double s,
     while (1) {
         v1 = 2*RandomUniform_generate(part) - 1; // TODO: do we need 64bit randoms?
         v2 = 2*RandomUniform_generate(part) - 1; // TODO: do we need 64bit randoms?
-        r2 = pow(v1,2) + pow(v2,2);
+        r2 = v1*v1 + v2*v2;
         if(r2 < 1) {
             break;
         }

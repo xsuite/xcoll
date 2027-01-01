@@ -1,6 +1,6 @@
 [project]
 name = "xcoll"
-version = "0.13.3"
+version = "0.13.4"
 description = "Xsuite collimation package"
 authors = [
     {name="Frederik F. Van der Veken", email="frederik@cern.ch"},
@@ -26,7 +26,7 @@ dependencies = [
     "xobjects>=0.8.0",
     "xdeps>=0.11.2",
     "xpart>=0.23.26",
-    "xtrack>=0.121.0",
+    "xtrack>=0.122.0",
     "meson"
 ]
 

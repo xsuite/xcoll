@@ -52,14 +52,14 @@ double channelling_average_density(EverestData RESTRICT everest, MaterialData RE
     int np     = x_i/XC_PLANE_DISTANCE;          //Calculate in which crystalline plane the particle enters
     x_i       -= (np + 0.5)*XC_PLANE_DISTANCE;   //Rescale the incoming x to the middle of the crystalline plane
 
-    double pv   = pow(pc, 2.)/sqrt(pow(pc, 2.) + pow(XC_PROTON_MASS*1.0e-3, 2.))*1.0e9; //Calculate pv=P/E   TODO: this is beta?
-    double Ueff = eum*4.*pow(x_i/XC_PLANE_DISTANCE, 2.) + pv*x_i/bend_r; //Calculate effective potential
-    double Et   = pv*pow(xp, 2.)/2. + Ueff;       //Calculate transverse energy
-    double Ec   = eum*pow(1. - ratio, 2.);        //Calculate critical energy in bent crystals
+    double pv   = pc*pc/sqrt(pc*pc + XC_PROTON_MASS*XC_PROTON_MASS*1.0e-6)*1.0e9; //Calculate pv=P/E   TODO: this is beta?
+    double Ueff = eum*4.*x_i*x_i/ (XC_PLANE_DISTANCE*XC_PLANE_DISTANCE) + pv*x_i/bend_r; //Calculate effective potential
+    double Et   = pv*xp*xp/2. + Ueff;       //Calculate transverse energy
+    double Ec   = eum*(1. - ratio)*(1. - ratio);         //Calculate critical energy in bent crystals
 
     //To avoid negative Et
-    double xminU = -pow(XC_PLANE_DISTANCE, 2.)*pc*1.0e9/(8.*eum*bend_r);
-    double Umin  = fabs(eum*4.*pow(xminU/XC_PLANE_DISTANCE, 2.) + pv*xminU/bend_r);
+    double xminU = - XC_PLANE_DISTANCE*XC_PLANE_DISTANCE*pc*1.0e9/(8.*eum*bend_r);
+    double Umin  = fabs(eum*4.*xminU*xminU/(XC_PLANE_DISTANCE*XC_PLANE_DISTANCE) + pv*xminU/bend_r);
     Et    = Et + Umin;
     Ec    = Ec + Umin;
 
@@ -73,11 +73,11 @@ double channelling_average_density(EverestData RESTRICT everest, MaterialData RE
 
     //Calculate atomic density at min and max of the trajectory oscillation
     // erf returns the error function of complex argument
-    double rho_max = erf(x_max/sqrt(2*pow(XC_THERMAL_VIBRATIONS, 2.)));
-    rho_max       -= erf((XC_PLANE_DISTANCE-x_max)/sqrt(2*pow(XC_THERMAL_VIBRATIONS, 2.)));
+    double rho_max = erf(x_max/sqrt(2*XC_THERMAL_VIBRATIONS*XC_THERMAL_VIBRATIONS));
+    rho_max       -= erf((XC_PLANE_DISTANCE-x_max)/sqrt(2*XC_THERMAL_VIBRATIONS*XC_THERMAL_VIBRATIONS));
     rho_max       *= atoms*XC_PLANE_DISTANCE/2.;
-    double rho_min = erf(x_min/sqrt(2*pow(XC_THERMAL_VIBRATIONS, 2.)));
-    rho_min       -= erf((XC_PLANE_DISTANCE-x_min)/sqrt(2*pow(XC_THERMAL_VIBRATIONS, 2.)));
+    double rho_min = erf(x_min/sqrt(2*XC_THERMAL_VIBRATIONS*XC_THERMAL_VIBRATIONS));
+    rho_min       -= erf((XC_PLANE_DISTANCE-x_min)/sqrt(2*XC_THERMAL_VIBRATIONS*XC_THERMAL_VIBRATIONS));
     rho_min       *= atoms*XC_PLANE_DISTANCE/2.;
 
     //"zero-approximation" of average nuclear density seen along the trajectory
@@ -195,7 +195,7 @@ double Channel(EverestData RESTRICT everest, MaterialData RESTRICT material,
     // Calculate curved length L_dechan of dechannelling
     // ------------------------------------------------
     double const_dech = calculate_dechannelling_length(everest, material, pc);
-    double TLdech1 = const_dech*pc*pow(1. - ratio, 2.); //Updated calculate typical dech. length(m)
+    double TLdech1 = const_dech*pc*(1. - ratio)*(1. - ratio); //Updated calculate typical dech. length(m)
     double N_atom = 1.0e-1;
     if(RandomUniform_generate(part) <= N_atom) { // TODO: do we need 64bit randoms?
         TLdech1 /= 200.;   // Updated dechannelling length (m)

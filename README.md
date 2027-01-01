@@ -37,6 +37,10 @@ git clone git@github.com:xsuite/xcoll.git
 pip install -e xcoll
 ```
 
+### Benchmarks
+
+From `benchmarks/`, run `pytest` for all suites or `pytest xcoll` for the Xcoll suite. See the [benchmark guide](benchmarks/docs/README.md) for setup and comparison commands.
+
 ### Example
 
 ## Features

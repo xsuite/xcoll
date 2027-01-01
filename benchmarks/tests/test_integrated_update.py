@@ -12,7 +12,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from benchmarks.perf import report, rolling_physics, results
+from dashboard import report
+from ci import rolling_physics
+from benchmarks.perf import results
 
 
 def sample(*, profile='full', trigger='schedule', branch='main', sha='a'*40,
@@ -197,13 +199,16 @@ def test_workflow_triggers_paths_and_retrieval():
         assert 'schedule' in d['on'] and 'workflow_dispatch' in d['on']
         assert 'push' not in d['on']
         assert 'runner.temp' not in text
-        assert '--skip-tpsa --skip-synrad --n-threads "$COMPILE_WORKERS"' in text
+        assert 'bash .github/scripts/prebuild_cpu.sh' in text
+        prebuild = (ROOT / '.github/scripts/prebuild_cpu.sh').read_text()
+        assert '--skip-tpsa --skip-synrad --n-threads "${COMPILE_WORKERS:-2}"' in prebuild
         assert d['on']['workflow_dispatch']['inputs']['compile_workers']['options'] == ['0', '2']
     for name in ['xcoll-performance.yml','xcoll-performance-publish.yml']:
         text=(workflows/name).read_text()
         assert 'github-token: ${{ github.token }}' in text
         assert 'actions: read' in text
-        assert 'rolling_physics' in text and '--online' in text
+        assert 'bash .github/scripts/append_history.sh' in text
+        assert 'bash .github/scripts/render_dashboard.sh' in text
 
 
 @pytest.mark.parametrize('engine,job', [
@@ -238,7 +243,7 @@ def test_gpu_and_engine_case_matrix():
     text=(ROOT/'benchmarks/pytest.ini').read_text()
     assert 'not gpu' not in text and 'gpu:' in text
     for name in ('gpu','fluka','geant4'):
-        src=(ROOT/f'benchmarks/bench_{name}.py').read_text()
+        src=(ROOT/f'benchmarks/xcoll/bench_{name}.py').read_text()
         assert f'@pytest.mark.{name}' in src
-    assert 'FlukaCrystal' in (ROOT/'benchmarks/bench_fluka.py').read_text()
-    assert 'Geant4CollimatorTip' in (ROOT/'benchmarks/bench_geant4.py').read_text()
+    assert 'FlukaCrystal' in (ROOT/'benchmarks/xcoll/bench_fluka.py').read_text()
+    assert 'Geant4CollimatorTip' in (ROOT/'benchmarks/xcoll/bench_geant4.py').read_text()

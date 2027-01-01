@@ -47,7 +47,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
           KIND: physics
-        run: python -m benchmarks.perf.pr_extra resolve
+        run: bash .github/scripts/pr_context.sh resolve
       - uses: actions/upload-artifact@v4
         with:
           name: xcoll-pr-context-${{ github.run_id }}-${{ github.run_attempt }}
@@ -69,7 +69,6 @@ jobs:
           ref: ${{ needs.resolve.outputs.tools }}
           path: harness
           persist-credentials: false
-
       - name: Check out PR merge commit (read-only)
         uses: actions/checkout@v4
         with:
@@ -77,151 +76,26 @@ jobs:
           path: candidate
           fetch-depth: 2
           persist-credentials: false
-
       - name: Verify base of tested merge
         env:
           BASE_SHA: ${{ needs.resolve.outputs.base }}
           HEAD_SHA: ${{ needs.resolve.outputs.head }}
           CANDIDATE_SHA: ${{ needs.resolve.outputs.candidate }}
           TOOLS_SHA: ${{ needs.resolve.outputs.tools }}
-        run: |
-          set -euo pipefail
-          test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE_SHA"
-          test "$(git -C candidate rev-parse HEAD^1)" = "$BASE_SHA"
-          test "$(git -C candidate rev-parse HEAD^2)" = "$HEAD_SHA"
-          test "$(git -C harness rev-parse HEAD)" = "$TOOLS_SHA"
-
+        run: bash "$GITHUB_WORKSPACE/harness/.github/scripts/verify_physics_pair.sh"
       - name: Select immutable reference and Python
         id: reference
-        shell: bash
         env:
           EXPECTED_REFERENCE_SHA: ${{ needs.resolve.outputs.reference }}
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          import json, os, re
-          from pathlib import Path
-
-          base = Path('harness/tests/data/everest_physics_reference').resolve()
-          output = Path(os.environ['GITHUB_OUTPUT'])
-          manifest_path = base / 'reference.json'
-          if not manifest_path.is_file():
-              raise ValueError('Missing committed physics reference: ' + str(manifest_path)
-                               + '. CI will not generate one.')
-          # Fail before installing dependencies or compiling candidate kernels.
-          # The full pytest matrix validates the accepted reference's contents.
-          manifest = json.loads(manifest_path.read_text())
-          sha = manifest['sha']
-          if sha != os.environ['EXPECTED_REFERENCE_SHA']:
-              raise ValueError('Reference SHA differs from pinned tooling manifest')
-          version = manifest['python']
-          deps = manifest['deps']
-          if not re.fullmatch(r'[0-9a-f]{40}', sha):
-              raise ValueError('Invalid reference SHA')
-          if not re.fullmatch(r'3\.\d+\.\d+', version):
-              raise ValueError('Invalid reference Python version')
-          required = {'xobjects','xtrack','xpart','xdeps','numpy','scipy','pandas'}
-          allowed = required | {'xsuite','xfields'}
-          if not required <= deps.keys() <= allowed:
-              raise ValueError('Invalid reference dependency inventory')
-          if any(not re.fullmatch(r'[0-9][A-Za-z0-9.+!_-]*', v) for v in deps.values()):
-              raise ValueError('Invalid pinned package version')
-          values = dict(python=version)
-          with output.open('a') as f:
-              for key, value in values.items():
-                  print(f'{key}={value}', file=f)
-          PY
-
+        run: bash "$GITHUB_WORKSPACE/harness/.github/scripts/select_physics_reference.sh"
       - name: Set up reference Python
         uses: actions/setup-python@v5
         with:
           python-version: ${{ steps.reference.outputs.python }}
-
       - name: Resolve a common physics environment
         id: lock
         working-directory: candidate
-        shell: bash
-        run: |
-          set -euo pipefail
-          python -m venv "$RUNNER_TEMP/xcoll-physics-resolver"
-          source "$RUNNER_TEMP/xcoll-physics-resolver/bin/activate"
-          python -m pip install --upgrade pip
-          python - <<'PY'
-          import json, os, re, subprocess, sys
-          from pathlib import Path
-
-          tmp = Path(os.environ['RUNNER_TEMP'])
-          manifest = Path('../harness/tests/data/everest_physics_reference/reference.json')
-          reference = json.loads(manifest.read_text())['deps']
-          core = {name: v for name, v in reference.items() if name != 'xsuite'}
-          scientific = {name: core[name] for name in ('numpy', 'scipy', 'pandas')}
-          prefer_prebuilt = 'xsuite' in reference and 'xfields' in reference
-          constraints = tmp / 'physics-preferences.txt'
-          report = tmp / 'physics-resolution.json'
-          lock = tmp / 'physics-lock.txt'
-
-          # A failed dry run leaves the venv untouched. Relax the coupled Xsuite
-          # components together; keep the numerical stack pinned if possible.
-          # Prefer matching release metadata for prebuilding, but never require
-          # a published xsuite release just to test a development checkout.
-          attempts = []
-          for label, pins in [('reference', core), ('scientific', scientific),
-                              ('unconstrained', {})]:
-              if prefer_prebuilt:
-                  suite_pins = dict(pins)
-                  if label == 'reference':
-                      suite_pins['xsuite'] = reference['xsuite']
-                  attempts.append((label + ' with xsuite', suite_pins, True))
-              attempts.append((label + ' without xsuite', pins, False))
-
-          for label, pins, with_xsuite in attempts:
-              print(f'::group::Resolve physics environment: {label}', flush=True)
-              constraints.write_text(''.join(f'{n}=={v}\n' for n, v in sorted(pins.items())))
-              report.unlink(missing_ok=True)
-              cmd = [sys.executable, '-m', 'pip', 'install', '--dry-run',
-                     '--ignore-installed', '--report', str(report),
-                     '--only-binary=xsuite', '-c', str(constraints),
-                     '-e', '.[tests,benchmarks]', 'cython', *sorted(core)]
-              if with_xsuite:
-                  cmd.append('xsuite')
-              result = subprocess.run(cmd, stdout=subprocess.PIPE,
-                                      stderr=subprocess.STDOUT, text=True)
-              print(result.stdout, flush=True)
-              print('::endgroup::', flush=True)
-              if result.returncode == 0:
-                  break
-              # Do not silently downgrade build/network errors into conflicts.
-              if not any(s in result.stdout for s in ('ResolutionImpossible',
-                                                     'No matching distribution found')):
-                  raise SystemExit(result.returncode)
-              print(f'::warning::Physics environment could not resolve {label}.', flush=True)
-          else:
-              raise SystemExit('No compatible physics environment could be resolved.')
-
-          resolved = {}
-          for item in json.loads(report.read_text())['install']:
-              metadata = item['metadata']
-              name = re.sub(r'[-_.]+', '-', metadata['name']).lower()
-              version = metadata['version']
-              if name == 'xcoll':
-                  continue  # The verified merge checkout is installed editable.
-              if not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', name):
-                  raise ValueError(f'Invalid resolved package name: {name}')
-              if not re.fullmatch(r'[0-9][A-Za-z0-9.+!_-]*', version):
-                  raise ValueError(f'Invalid resolved package version: {version}')
-              resolved[name] = version
-          lock.write_text(''.join(f'{n}=={v}\n' for n, v in sorted(resolved.items())))
-          print(f'Resolved physics environment ({label}):\n{lock.read_text()}')
-          for name, version in sorted(reference.items()):
-              actual = resolved.get(name, 'not installed')
-              if actual != version:
-                  print(f'::warning::Physics reference environment differs: '
-                        f'{name} {version} -> {actual}. Physics differences may originate upstream.')
-          artifact = f'xcoll-physics-environment-{os.environ["GITHUB_RUN_ID"]}-{os.environ["GITHUB_RUN_ATTEMPT"]}'
-          with Path(os.environ['GITHUB_OUTPUT']).open('a') as f:
-              print(f'artifact={artifact}', file=f)
-          PY
-
+        run: bash "$GITHUB_WORKSPACE/harness/.github/scripts/resolve_physics_env.sh"
       - name: Upload resolved physics environment
         uses: actions/upload-artifact@v4
         with:
@@ -260,7 +134,6 @@ jobs:
           path: harness
           persist-credentials: false
           lfs: true
-
       - name: Check out PR merge commit (read-only)
         uses: actions/checkout@v4
         with:
@@ -268,47 +141,25 @@ jobs:
           path: candidate
           fetch-depth: 2
           persist-credentials: false
-
       - name: Verify base of tested merge
         env:
           BASE_SHA: ${{ needs.resolve.outputs.base }}
           HEAD_SHA: ${{ needs.resolve.outputs.head }}
           CANDIDATE_SHA: ${{ needs.resolve.outputs.candidate }}
           TOOLS_SHA: ${{ needs.resolve.outputs.tools }}
-        run: |
-          set -euo pipefail
-          test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE_SHA"
-          test "$(git -C candidate rev-parse HEAD^1)" = "$BASE_SHA"
-          test "$(git -C candidate rev-parse HEAD^2)" = "$HEAD_SHA"
-          test "$(git -C harness rev-parse HEAD)" = "$TOOLS_SHA"
-
+        run: bash "$GITHUB_WORKSPACE/harness/.github/scripts/verify_physics_pair.sh"
       - name: Download resolved physics environment
         uses: actions/download-artifact@v4
         with:
           name: ${{ needs.resolve_environment.outputs.artifact }}
           path: ${{ runner.temp }}/physics-environment
-
       - name: Set up reference Python
         uses: actions/setup-python@v5
         with:
           python-version: ${{ needs.resolve_environment.outputs.python }}
-
       - name: Prepare physics environment
         working-directory: candidate
-        shell: bash
-        run: |
-          set -euo pipefail
-          python -m venv "$RUNNER_TEMP/xcoll-pr-physics"
-          source "$RUNNER_TEMP/xcoll-pr-physics/bin/activate"
-          python -m pip install --upgrade pip
-          # Every matrix job uses the same resolution; install Xcoll from the
-          # candidate checkout, never the published release.
-          python -m pip install --only-binary=xsuite \
-            -r "$RUNNER_TEMP/physics-environment/physics-lock.txt" \
-            -e '.[tests,benchmarks]'
-          python -m pip check
-          python -m pip freeze --all | tee "$RUNNER_TEMP/physics-installed.txt"
-
+        run: bash "$GITHUB_WORKSPACE/harness/.github/scripts/prepare_physics_env.sh"
       - name: Upload installed physics environment
         uses: actions/upload-artifact@v4
         with:
@@ -316,62 +167,19 @@ jobs:
           path: ${{ runner.temp }}/physics-installed.txt
           if-no-files-found: error
           retention-days: 90
-
       - name: Prebuild candidate physics kernels
         id: prebuild
         working-directory: candidate
-        shell: bash
-        run: |
-          set -euo pipefail
-          source "$RUNNER_TEMP/xcoll-pr-physics/bin/activate"
-          # Xsuite and Xfields are optional in a developer's reference environment.
-          # Use forced JIT in that case rather than failing the physics test.
-          if ! python -c 'import importlib.util as u, sys; sys.exit(not all(u.find_spec(p) is not None for p in ("xsuite", "xfields")))'; then
-            echo 'Xsuite or Xfields not installed; using forced JIT compilation.'
-            echo 'use_prebuilt=0' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # Use the reviewed helper, but compile only the candidate package.
-          export PYTHONPATH="$GITHUB_WORKSPACE/candidate"
-          python - <<'PYCODE'
-          import os
-          from pathlib import Path
-          import xcoll
-          candidate = (Path(os.environ['GITHUB_WORKSPACE']) / 'candidate').resolve()
-          source = Path(xcoll.__file__).resolve()
-          if not source.is_relative_to(candidate):
-              raise RuntimeError(f'Expected candidate Xcoll, imported {source}')
-          print(f'Compiling candidate Xcoll from {source}')
-          PYCODE
-          python "$GITHUB_WORKSPACE/harness/benchmarks/perf/prebuild_cpu.py" \
-            --skip-tpsa \
-            --skip-synrad \
-            --n-threads 2 \
-            --clear-existing
-          echo 'use_prebuilt=1' >> "$GITHUB_OUTPUT"
-
+        run: bash "$GITHUB_WORKSPACE/harness/.github/scripts/prebuild_physics.sh"
       - name: Test PR physics against reference
         working-directory: candidate
-        shell: bash
         env:
           XCOLL_EVEREST_PHYSICS_CHECKOUT: ${{ github.workspace }}/candidate
           XCOLL_EVEREST_PHYSICS_REFERENCE: ${{ github.workspace }}/harness/tests/data/everest_physics_reference
           XCOLL_EVEREST_PHYSICS_REF_SHA: ${{ needs.resolve.outputs.reference }}
           XCOLL_EVEREST_PHYSICS_USE_PREBUILT: ${{ steps.prebuild.outputs.use_prebuilt }}
-        run: |
-          set -euo pipefail
-          source "$RUNNER_TEMP/xcoll-pr-physics/bin/activate"
-          export PYTHONPATH="$GITHUB_WORKSPACE/candidate"
-          # Run only the trusted physics harness; do not load unrelated tests or
-          # conftest hooks from either checkout. Import candidate Xcoll explicitly.
-          python -m pytest -c "$GITHUB_WORKSPACE/harness/tests/pytest.ini" \
-            --noconftest --import-mode=importlib -o addopts='' \
-            "$GITHUB_WORKSPACE/harness/tests/test_everest_physics_reference.py" -v \
-            -k "${{ matrix.selection }}" \
-            --durations=0 \
-            -o junit_logging=system-out -o junit_log_passing_tests=true \
-            --junitxml="$RUNNER_TEMP/physics-pr.xml"
-
+          SELECTION: ${{ matrix.selection }}
+        run: bash "$GITHUB_WORKSPACE/harness/.github/scripts/test_physics.sh"
       - name: Upload physics validation report
         if: always()
         uses: actions/upload-artifact@v4

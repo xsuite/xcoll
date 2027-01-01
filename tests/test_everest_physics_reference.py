@@ -9,7 +9,7 @@ regenerate them by running (from the Xcoll root on a clean checkout):
 
     ts=$(date "+%Y%m%d-%H%M%S")
     python -m benchmarks.perf.prebuild_cpu --skip-tpsa --skip-synrad --n-threads 12 --clear-existing
-    python benchmarks/everest_compare_physics.py collect --checkout "$PWD" --use-prebuilt \
+    python benchmarks/xcoll/everest_compare_physics.py collect --checkout "$PWD" --use-prebuilt \
         --output /tmp/everest-physics-$ts \
         --particles 20000 --lhc-particles 20000 --turns 10 \
         --case-particles block-tungsten-26gev=500000 \
@@ -45,7 +45,7 @@ import xobjects as xo
 import xcoll as xc
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'benchmarks'))
+sys.path.insert(0, str(ROOT / 'benchmarks' / 'xcoll'))
 from everest_compare_physics import (
     collect, compare, case_specs, load_manifest, snapshot_info,
     DEFAULT_REFERENCE, DEFAULT_PHYSICS_DATA, ELEMENT_ENERGIES, LHC_ENERGIES,

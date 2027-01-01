@@ -8,15 +8,12 @@ from __future__ import annotations
 
 import math
 import tomllib
-from pathlib import Path
 
 from .paths import config_file
 
-DEFAULT_CONFIG = config_file()
-
 
 def load_config(path=None):
-    path = Path(path) if path is not None else DEFAULT_CONFIG
+    path = config_file(path)
     with path.open('rb') as f:
         data = tomllib.load(f)
     fields = data.get('comparison', {}).get('workload_fields', [])
@@ -31,7 +28,8 @@ def load_config(path=None):
             raise ValueError(f'Missing absolute_tolerance for {name}')
         if spec['absolute_tolerance'] < 0 or spec.get('relative_tolerance', 0) < 0 or spec.get('binomial_sigmas', 0) < 0:
             raise ValueError(f'Negative tolerance for {name}')
-    return {'fields': tuple(fields), 'observables': specifications, 'raw_hash_aliases': aliases}
+    return {'fields': tuple(fields), 'observables': specifications, 'raw_hash_aliases': aliases,
+            'invalid_measurements': data.get('invalid_measurements', {})}
 
 
 def workload(entry, config):
