@@ -65,6 +65,14 @@ def physics_context():
     return xo.ContextCpu()
 
 
+@pytest.fixture(scope='session')
+def physics_use_prebuilt():
+    use_prebuilt = os.environ.get('XCOLL_EVEREST_PHYSICS_USE_PREBUILT', '1')
+    if use_prebuilt not in {'0', '1'}:
+        raise ValueError('XCOLL_EVEREST_PHYSICS_USE_PREBUILT must be 0 or 1')
+    return use_prebuilt == '1'
+
+
 def pytest_generate_tests(metafunc):
     if 'physics_case' not in metafunc.fixturenames:
         return
@@ -109,7 +117,8 @@ def pytest_generate_tests(metafunc):
 
 @pytest.mark.everest
 @pytest.mark.longtest
-def test_everest_physics_against_reference(physics_case, tmp_path, physics_context):
+def test_everest_physics_against_reference(physics_case, tmp_path, physics_context,
+                                           physics_use_prebuilt):
     reference, case, info = physics_case
     n = info['n']
     energy = info['energy_gev']
@@ -127,11 +136,8 @@ def test_everest_physics_against_reference(physics_case, tmp_path, physics_conte
         crystal_modes=[info.get('crystals', False)], interpolation=info.get('interpolation', 0.2),
         events_per_particle=info.get('events_per_particle', 12),
     )
-    use_prebuilt = os.environ.get('XCOLL_EVEREST_PHYSICS_USE_PREBUILT', '1')
-    if use_prebuilt not in {'0', '1'}:
-        raise ValueError('XCOLL_EVEREST_PHYSICS_USE_PREBUILT must be 0 or 1')
     collect(args, allow_dirty=True, context=physics_context,
-            use_prebuilt=use_prebuilt == '1')
+            use_prebuilt=physics_use_prebuilt)
     result = compare(SimpleNamespace(base=reference, candidate=candidate,
                      fraction_tol=0.01, ks_tol=0.02, map_tol=0.05), cases=[case],
                      allow_installed=not (checkout / '.git').exists())
@@ -164,27 +170,28 @@ def test_channelling_segment_splitting():
     assert result['difference'] < 1e-15
 
 
-def test_initial_particles_roundtrip(tmp_path, physics_context):
+def test_initial_particles_roundtrip(tmp_path, physics_context, physics_use_prebuilt):
     """Public Particles reconstruction preserves inputs and RNG exactly."""
     import xpart as xp
-    p = xp.Particles(p0c=450e9, x=[1e-3, 2e-3, 3e-3],
-                     px=[1e-6, -2e-6, 3e-6], delta=[0., 1e-4, -2e-4],
-                     s=[10., 10., 10.], at_element=2, at_turn=3,
-                     start_tracking_at_element=2, _context=physics_context)
-    p._init_random_number_generator(seeds=np.array([1, 2, 3], dtype=np.uint32))
-    initial = initial_snapshot(p, 3)
-    digest = initial_digest(initial, 3)
-    path = tmp_path / 'inputs.npz'
-    np.savez_compressed(path, **initial)
-    info = {'n': 3, 'case': 'test', 'input_sha256': digest}
-    with np.load(path, allow_pickle=False) as z:
-        loaded = read_initial(z, info)
-    restored = restore_initial(loaded, 3, physics_context)
-    assert initial_digest(initial_snapshot(restored, 3), 3) == digest
-    assert restored.start_tracking_at_element == 2
-    loaded['initial_px'][0] += 1e-9
-    with pytest.raises(ValueError, match='digest mismatch'):
-        read_initial(loaded, info)
+    with xo.settings.override(force_kernel_compilation=not physics_use_prebuilt):
+        p = xp.Particles(p0c=450e9, x=[1e-3, 2e-3, 3e-3],
+                         px=[1e-6, -2e-6, 3e-6], delta=[0., 1e-4, -2e-4],
+                         s=[10., 10., 10.], at_element=2, at_turn=3,
+                         start_tracking_at_element=2, _context=physics_context)
+        p._init_random_number_generator(seeds=np.array([1, 2, 3], dtype=np.uint32))
+        initial = initial_snapshot(p, 3)
+        digest = initial_digest(initial, 3)
+        path = tmp_path / 'inputs.npz'
+        np.savez_compressed(path, **initial)
+        info = {'n': 3, 'case': 'test', 'input_sha256': digest}
+        with np.load(path, allow_pickle=False) as z:
+            loaded = read_initial(z, info)
+        restored = restore_initial(loaded, 3, physics_context)
+        assert initial_digest(initial_snapshot(restored, 3), 3) == digest
+        assert restored.start_tracking_at_element == 2
+        loaded['initial_px'][0] += 1e-9
+        with pytest.raises(ValueError, match='digest mismatch'):
+            read_initial(loaded, info)
 
 
 def test_physics_environment_is_informational():
