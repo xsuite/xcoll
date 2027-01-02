@@ -406,11 +406,25 @@ class LossMap:
         """
         tt = line.get_table()
 
-        # Use a copy of the particles to keep the original particles unchanged
-        part = part.copy(_context=xo.ContextCpu())
+        # Transfer explicit weights and their particle IDs before the CPU copy.
         if weights is not None:
-            if not isinstance(weights, np.ndarray):
-                weights = np.array(weights)
+            if isinstance(weights, part._context.nplike_array_type):
+                weights = part._context.nparray_from_context_array(weights)
+            weights = np.asarray(weights)
+            if weights.ndim != 1 or len(weights) != len(part.x):
+                raise ValueError("The weights must be a one-dimensional array "
+                                 "with the same length as the particles.")
+            source_ids = part._context.nparray_from_context_array(part.particle_id)
+
+        # Use a copy of the particles to keep the original particles unchanged.
+        # Xtrack may reorganise particles when copying to the CPU.
+        part = part.copy(_context=xo.ContextCpu())
+        if weights is not None and not np.array_equal(source_ids, part.particle_id):
+            source_order = np.argsort(source_ids, kind='stable')
+            target_order = np.argsort(part.particle_id, kind='stable')
+            reordered = np.empty_like(weights)
+            reordered[target_order] = weights[source_order]
+            weights = reordered
 
         # # Check that collimators have been tracked
         # tt_geant4 = tt.rows.match(element_type='Geant4Collimator|Geant4Crystal')
@@ -468,9 +482,6 @@ class LossMap:
         else:
             if weight_function is not None:
                 raise ValueError("Use either 'weights' or 'weight_function', not both!")
-            if len(weights) != len(part.x):
-                raise ValueError("The length of the weights array must be equal to "
-                                 "the number of particles.")
 
         if line_shift_s != 0:
             raise NotImplementedError("Line shift not implemented yet.")

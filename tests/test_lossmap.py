@@ -247,3 +247,49 @@ def _assert_lossmap(beam, npart, line, part, tcp, interpolation, ignore_crystals
             assert len(lm['aperture']['s']) == len(lm['aperture']['e'])
             assert np.all([s < lm['machine_length'] for s in lm['aperture']['s']])
     return ThisLM
+
+
+@pytest.mark.gpu
+@pytest.mark.xcother
+@for_all_test_contexts
+@pytest.mark.parametrize('weight_type', ['context', 'numpy', 'list'])
+def test_lossmap_explicit_weights(test_context, weight_type):
+    from xcoll.constants import LOST_ON_MATERIAL
+
+    line = xt.Line(elements=[xc.BlackAbsorber(length=1., jaw=0.01),
+                             xt.LimitRect(min_x=-0.1, max_x=0.1,
+                                          min_y=-0.1, max_y=0.1)],
+                   element_names=['absorber', 'aperture'],
+                   particle_ref=xt.Particles(p0c=450e9, pdg_id=2212))
+    part = xt.Particles(p0c=450e9, x=[0.02, 0.2, 0.],
+                        state=[LOST_ON_MATERIAL, 0, 1],
+                        at_element=[0, 1, 0], weight=[2., 3., 7.],
+                        _context=test_context, _no_reorganize=True)
+    # Copying the interleaved particle array to CPU must change its order.
+    weights_cpu = test_context.nparray_from_context_array(part.weight).copy()
+    ids_before = test_context.nparray_from_context_array(part.particle_id).copy()
+    cpu_part = part.copy(_context=xo.ContextCpu())
+    assert not np.array_equal(ids_before, cpu_part.particle_id)
+    if weight_type == 'context':
+        weights = part.weight
+    elif weight_type == 'numpy':
+        weights = weights_cpu
+    else:
+        weights = weights_cpu.tolist()
+
+    reference = xc.LossMap(line=line, part=cpu_part,
+                           weights=cpu_part.weight, interpolation=False,
+                           correct_aperture_absorption=False, verbose=False)
+    result = xc.LossMap(line=line, part=part, weights=weights,
+                        interpolation=False, correct_aperture_absorption=False,
+                        verbose=False)
+    assert result.num_collimator_losses == reference.num_collimator_losses == 2
+    assert result.num_aperture_losses == reference.num_aperture_losses == 3
+    for name in ('collimator', 'aperture'):
+        for field in ('n', 'e'):
+            np.testing.assert_allclose(result.lossmap[name][field],
+                                       reference.lossmap[name][field])
+    np.testing.assert_array_equal(
+        test_context.nparray_from_context_array(part.weight), weights_cpu)
+    np.testing.assert_array_equal(
+        test_context.nparray_from_context_array(part.particle_id), ids_before)
