@@ -9,6 +9,7 @@ from warnings import warn
 
 import xobjects as xo
 import xtrack as xt
+from xtrack.internal_record import IOBufferHeader
 
 from .interaction_types import interactions_src, interaction_names, interactions_meta
 from ..general import _pkg_root
@@ -80,15 +81,9 @@ class InteractionRecord(xt.BeamElement):
         )
         init_dict.update(kwargs)
 
-        # Memory layout of InteractionRecord:
-        #       0: size
-        #       0: _index (size 32)
-        #      32: _record_all_columns (size 8)
-        #   40-96: <8 transformations (shift_x, rot_x_rad, ...)> (size 8*8=64)
-        # 104-304: <pointers to all 26 arrays> (size 26*8=208)
-        # 312-...: <all arrays> (each has size 8*num_rows + 16)
-        #
-        # Total size: 312 + num_logged*8*num_rows + 26*16
+        # Obtain the actual Xobjects layout (including all array headers).
+        record_size = self._XoStruct._inspect_args(init_dict).size
+        record_alignment = self._XoStruct._alignment
 
         # Get context and buffer with correct capacity
         _context = kwargs.get('_context')
@@ -97,24 +92,26 @@ class InteractionRecord(xt.BeamElement):
                 _context = line.tracker._context
         if _context is None:
             _context = elements[0]._context
-        capacity = 728 + 8*num_rows*len(recorded_columns)
         if getattr(line, 'tracker', None) is None \
         or getattr(line.tracker, 'io_buffer', None) is None:
             if io_buffer is None:
+                alignment = max(_context.minimum_alignment, record_alignment)
+                record_offset = _aligned_offset(IOBufferHeader._size, alignment)
                 io_buffer = xt.new_io_buffer(_context=_context,
-                                             capacity=capacity)
+                                             capacity=record_offset + record_size)
         elif io_buffer is not None:
             raise ValueError("Cannot provide io_buffer when tracker already built!")
         else:
             io_buffer = line.tracker.io_buffer
-            if _context is None:
-                init_dict['_context'] = line.tracker._context
-        if io_buffer.capacity < capacity:
-            io_buffer.grow(capacity - io_buffer.capacity)
-        if _context is not None and type(_context) is not \
-        type(io_buffer.context):
-                raise ValueError("io_buffer context does not match provided "
-                                 "context!")
+
+        if type(_context) is not type(io_buffer.context):
+            raise ValueError("io_buffer context does not match provided context!")
+        if kwargs.get('_context') is not None and _context is not io_buffer.context:
+            raise ValueError("io_buffer context does not match provided context!")
+
+        # A buffer can already contain other records. Only grow if no free
+        # contiguous chunk can fit the new record, accounting for alignment.
+        _ensure_io_buffer_capacity(io_buffer, record_size, record_alignment)
 
         super().__init__(_buffer=io_buffer, **init_dict)
 
@@ -147,7 +144,7 @@ class InteractionRecord(xt.BeamElement):
               io_buffer=None, columns=None):
         warn("InteractionRecord.start() is deprecated. Use "
              "InteractionRecord(...) instead.", FutureWarning)
-        return cls(line=line, elements=elements, names=names, capacity=capacity,
+        return cls(line=line, elements=elements, names=names, num_rows=capacity,
                    record_impacts=record_impacts, record_exits=record_exits,
                    record_scatterings=record_scatterings, io_buffer=io_buffer,
                    columns=columns)
@@ -514,6 +511,24 @@ class InteractionRecord(xt.BeamElement):
                              f"after all line manipulations are complete.")
         else:
             return self._coll_ids[element_name]
+
+
+def _aligned_offset(offset, alignment):
+    return (offset + alignment - 1) // alignment * alignment
+
+
+def _ensure_io_buffer_capacity(io_buffer, size, alignment):
+    alignment = max(io_buffer.default_alignment, alignment)
+    tail_start = io_buffer.capacity
+    for chunk in io_buffer.chunks:
+        if _aligned_offset(chunk.start, alignment) + size <= chunk.end:
+            return
+        if chunk.end == io_buffer.capacity:
+            tail_start = chunk.start
+    # Extend the last free chunk (or append one), rather than letting
+    # Xobjects' allocator grow the buffer geometrically.
+    io_buffer.grow(_aligned_offset(tail_start, alignment) + size
+                   - io_buffer.capacity)
 
 
 def _make_columns(*, num_rows, columns):

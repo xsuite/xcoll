@@ -152,6 +152,39 @@ def test_impacts_to_pandas_default_frame(test_context):
 @pytest.mark.gpu
 @pytest.mark.xcother
 @for_all_test_contexts
+@pytest.mark.parametrize('columns', [None, ['x_before']])
+def test_interaction_record_buffer_capacity(test_context, columns):
+    coll = xc.TransparentCollimator(length=1., jaw=0.01,
+                                    _context=test_context)
+    record = xc.InteractionRecord(elements=[coll], num_rows=100_000,
+                                  columns=columns)
+    buffer = record.io_buffer
+    assert buffer.capacity == record._offset + record.size
+    record.x_before[0] = 0.0123
+
+    # A second record must fit without doubling the allocated space or
+    # overwriting the first one.
+    coll2 = xc.TransparentCollimator(length=1., jaw=0.01,
+                                     _context=test_context)
+    record2 = xc.InteractionRecord(elements=[coll2], num_rows=100_001,
+                                   columns=columns, io_buffer=buffer)
+    assert record2.io_buffer is buffer
+    assert record2._offset >= record._offset + record.size
+    assert buffer.capacity == record2._offset + record2.size
+    assert test_context.nparray_from_context_array(record.x_before[:1])[0] == 0.0123
+
+    # A buffer with sufficient free space must not grow.
+    roomy = xt.new_io_buffer(_context=test_context, capacity=record.size + 4096)
+    roomy_capacity = roomy.capacity
+    other = xc.InteractionRecord(elements=[coll2], num_rows=100_000,
+                                 columns=columns, io_buffer=roomy)
+    assert other.io_buffer is roomy
+    assert roomy.capacity == roomy_capacity
+
+
+@pytest.mark.gpu
+@pytest.mark.xcother
+@for_all_test_contexts
 def test_impacts_selected_columns_to_pandas(test_context):
     impacts, _, data = _make_impacts_for_frame_tests(
         columns=['particle_id_before', 'x_before'], _context=test_context)
