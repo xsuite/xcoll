@@ -28,7 +28,20 @@ def pytest_runtest_setup(item):
         check_skip("geant4")
 
 
+@pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config, items):
+    # Check the collected items (including inherited and parameter marks),
+    # rather than just the decorators on the test functions. This must also
+    # run without xdist and before marker-based deselection.
+    xcoll_markers = {'black', 'everest', 'fluka', 'geant4', 'longtest',
+                     'xcother', 'xaux', 'context_dependent', 'serial', 'gpu'}
+    unmarked = [item.nodeid for item in items
+                if not any(item.get_closest_marker(mark) is not None
+                           for mark in xcoll_markers)]
+    if unmarked:
+        raise pytest.UsageError(
+            "Tests without an Xcoll marker:\n  " + "\n  ".join(unmarked))
+
     # Only change ordering and collection when running under xdist
     running_xdist = hasattr(config, "workerinput") or config.getoption("-n") not in (None, 0, 1)
     if not running_xdist:

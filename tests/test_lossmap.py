@@ -4,13 +4,12 @@
 # ######################################### #
 
 import json
-import time
 import pytest
 import numpy as np
-import pandas as pd
 from pathlib import Path
 
 import xtrack as xt
+import xobjects as xo
 from xpart.test_helpers import flaky_assertions, retry
 from xobjects.test_helpers import for_all_test_contexts
 
@@ -28,10 +27,33 @@ except (ImportError, ModuleNotFoundError):
 path = Path(__file__).parent / 'data'
 
 
+@pytest.mark.xcother
+def test_lossmap_initial_energy_accumulation():
+    from xcoll.constants import LOST_ON_MATERIAL
+
+    p0c = 450e9
+    line = xt.Line(elements=[xc.BlackAbsorber(length=1., jaw=0.01)],
+                   element_names=['absorber'],
+                   particle_ref=xt.Particles(p0c=p0c, pdg_id=2212))
+    lm = xc.LossMap()
+    for n_primaries, expected in [(3, 3), (2, 5)]:
+        # A secondary and an unallocated slot must not be counted.
+        ids = np.arange(n_primaries + 1)
+        parents = ids.copy()
+        parents[-1] = 0
+        part = xt.Particles(p0c=p0c, particle_id=ids,
+                            parent_particle_id=parents,
+                            state=np.full(len(ids), LOST_ON_MATERIAL),
+                            at_element=0, _capacity=len(ids) + 1)
+        lm.add_particles(part, line, interpolation=False,
+                         correct_aperture_absorption=False, verbose=False)
+        assert lm.num_initial == expected
+        assert lm.tot_energy_initial == expected * p0c
+
+
+@pytest.mark.gpu
 @pytest.mark.parametrize("engine", all_engine_params)
-@for_all_test_contexts(
-    excluding=('ContextCupy', 'ContextPyopencl')  # Rutherford RNG not on GPU
-)
+@for_all_test_contexts
 @pytest.mark.parametrize("do_plot", [True, False], ids=["with_plot", "without_plot"])
 @pytest.mark.parametrize("beam, plane, npart, interpolation, ignore_crystals, identify_primary_losses", [
                             [1, 'H', 250, 0.2, True, True],
@@ -40,7 +62,8 @@ path = Path(__file__).parent / 'data'
                             [2, 'H', 3000, 0.15, False, True]
                         ], ids=["B1H", "B2V", "B1V_crystals", "B2H_crystals"])
 @retry()
-def test_lossmap(engine, beam, plane, npart, interpolation, ignore_crystals, identify_primary_losses, do_plot, test_context):
+def test_lossmap(engine, beam, plane, npart, interpolation, ignore_crystals,
+                 identify_primary_losses, do_plot, test_context):
     if do_plot and plt is None:
         pytest.skip("matplotlib not installed")
     if not do_plot and plt is not None:
@@ -58,10 +81,14 @@ def test_lossmap(engine, beam, plane, npart, interpolation, ignore_crystals, ide
             xc.geant4.engine.stop(clean=True)
         if not ignore_crystals:
             pytest.skip("Geant4 crystals not implemented yet")
-    else:
+    elif engine == "everest":
+        if isinstance(test_context, xo.ContextPyopencl):
+            pytest.skip("Everest not supported on PyOpenCL context.")
         npart *= 5
         num_turns = 5
         capacity = None
+    else:
+        raise ValueError(f"Unknown engine {engine}")
 
     env = xt.load(path / f'sequence_lhc_run3_b{beam}.json.gz')
     line = env[f'lhcb{beam}']
@@ -99,7 +126,8 @@ def test_lossmap(engine, beam, plane, npart, interpolation, ignore_crystals, ide
         xc.geant4.engine.start(line=line, verbose=True)
 
     tcp  = f"tcp.{'c' if plane=='H' else 'd'}6{'l' if beam==1 else 'r'}7.b{beam}"
-    part = line.xcoll.collimators.generate_pencil(tcp, npart, _capacity=capacity, twiss=tw)
+    part = line.xcoll.collimators.generate_pencil(tcp, npart, _capacity=capacity,
+                                                  _context=test_context, twiss=tw)
     if engine == "fluka":
         # Make sure all primaries hit the collimator (not trivial because of assembly)
         if plane == 'H':
@@ -243,3 +271,49 @@ def _assert_lossmap(beam, npart, line, part, tcp, interpolation, ignore_crystals
             assert len(lm['aperture']['s']) == len(lm['aperture']['e'])
             assert np.all([s < lm['machine_length'] for s in lm['aperture']['s']])
     return ThisLM
+
+
+@pytest.mark.gpu
+@pytest.mark.xcother
+@for_all_test_contexts
+@pytest.mark.parametrize('weight_type', ['context', 'numpy', 'list'])
+def test_lossmap_explicit_weights(test_context, weight_type):
+    from xcoll.constants import LOST_ON_MATERIAL
+
+    line = xt.Line(elements=[xc.BlackAbsorber(length=1., jaw=0.01),
+                             xt.LimitRect(min_x=-0.1, max_x=0.1,
+                                          min_y=-0.1, max_y=0.1)],
+                   element_names=['absorber', 'aperture'],
+                   particle_ref=xt.Particles(p0c=450e9, pdg_id=2212))
+    part = xt.Particles(p0c=450e9, x=[0.02, 0.2, 0.],
+                        state=[LOST_ON_MATERIAL, 0, 1],
+                        at_element=[0, 1, 0], weight=[2., 3., 7.],
+                        _context=test_context, _no_reorganize=True)
+    # Copying the interleaved particle array to CPU must change its order.
+    weights_cpu = test_context.nparray_from_context_array(part.weight).copy()
+    ids_before = test_context.nparray_from_context_array(part.particle_id).copy()
+    cpu_part = part.copy(_context=xo.ContextCpu())
+    assert not np.array_equal(ids_before, cpu_part.particle_id)
+    if weight_type == 'context':
+        weights = part.weight
+    elif weight_type == 'numpy':
+        weights = weights_cpu
+    else:
+        weights = weights_cpu.tolist()
+
+    reference = xc.LossMap(line=line, part=cpu_part,
+                           weights=cpu_part.weight, interpolation=False,
+                           correct_aperture_absorption=False, verbose=False)
+    result = xc.LossMap(line=line, part=part, weights=weights,
+                        interpolation=False, correct_aperture_absorption=False,
+                        verbose=False)
+    assert result.num_collimator_losses == reference.num_collimator_losses == 2
+    assert result.num_aperture_losses == reference.num_aperture_losses == 3
+    for name in ('collimator', 'aperture'):
+        for field in ('n', 'e'):
+            np.testing.assert_allclose(result.lossmap[name][field],
+                                       reference.lossmap[name][field])
+    np.testing.assert_array_equal(
+        test_context.nparray_from_context_array(part.weight), weights_cpu)
+    np.testing.assert_array_equal(
+        test_context.nparray_from_context_array(part.particle_id), ids_before)

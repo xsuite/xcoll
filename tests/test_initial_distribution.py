@@ -76,10 +76,7 @@ def test_diverging_pencil_without_apertures_starts_at_collimator(monkeypatch):
 
 # TODO:  we are not checking the angles of the pencil!
 
-# I feel like it does not make sense to test this on other contexts
-# @for_all_test_contexts(
-#     excluding=('ContextCupy', 'ContextPyopencl')  # Rutherford RNG not on GPU
-# )
+# Full-machine CPU reference; context transfers are tested on a small line.
 @pytest.mark.xcother
 @pytest.mark.parametrize("beam, npart, impact_parameter, pencil_spread, "
                        + "longitudinal, longitudinal_betatron_cut", [
@@ -90,7 +87,7 @@ def test_diverging_pencil_without_apertures_starts_at_collimator(monkeypatch):
                         , ids=["B1_default", "B2_diff_spread", "B1_bucket"])#, "B2_matched"])
 @retry()
 def test_create_initial_distribution(beam, npart,impact_parameter, pencil_spread,
-                                     longitudinal, longitudinal_betatron_cut): #, test_context):
+                                     longitudinal, longitudinal_betatron_cut):
     env = xt.load(path / f'sequence_lhc_run3_b{beam}.json.gz')
     line = env[f'lhcb{beam}']
     colldb = xc.CollimatorDatabase.from_yaml(path / f'colldb_lhc_run3_ir7.yaml',

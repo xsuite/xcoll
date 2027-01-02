@@ -292,6 +292,7 @@ def test_geant4_tip_taper_unsupported(monkeypatch):
     xc.geant4.engine.stop(clean=True)
 
 
+@pytest.mark.xcother
 def test_bdsim_source_gates(monkeypatch):
     # The markers in the interface source select lines by BDSIM version and by what
     # BDSIM provides (tip_taper), without needing BDSIM to be installed
@@ -317,6 +318,7 @@ def test_bdsim_source_gates(monkeypatch):
     assert filtered('1.8.0.develop', True) == ['always', 'since_177', 'call(a,', 'b);']
 
 
+@pytest.mark.xcother
 def test_bdsim_tip_taper_detection(monkeypatch):
     # Tapered tips need AddLinkCollimatorTipJaw with tipLength, where length is the full
     # length of the jaw (bdsim-collaboration/bdsim#228). An earlier revision of that PR had

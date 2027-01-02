@@ -12,6 +12,9 @@ from xcoll.xaux.fileio import _atomic_copy, _atomic_json_dump
 from xcoll.xaux.filelock import FileLock
 
 
+pytestmark = pytest.mark.xaux
+
+
 def test_atomic_copy(tmp_path):
     source = tmp_path / 'source'
     target = tmp_path / 'target'
