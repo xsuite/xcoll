@@ -1,0 +1,2667 @@
+{
+  "machine_info": {
+    "node": "xsuite-benchmark.cern.ch",
+    "processor": "",
+    "machine": "x86_64",
+    "python_compiler": "GCC 15.3.0",
+    "python_implementation": "CPython",
+    "python_implementation_version": "3.12.16",
+    "python_version": "3.12.16",
+    "python_build": [
+      "main",
+      "Oct 26 2026 11:37:43"
+    ],
+    "release": "6.12.0-211.67.1.el10_2.x86_64",
+    "system": "Linux",
+    "cpu": {
+      "python_version": "3.12.16.final.0 (64 bit)",
+      "cpuinfo_version": [
+        10,
+        1,
+        1
+      ],
+      "cpuinfo_version_string": "10.1.1",
+      "arch": "X86_64",
+      "bits": 64,
+      "count": 4,
+      "arch_string_raw": "x86_64",
+      "vendor_id_raw": "GenuineIntel",
+      "brand_raw": "Intel Xeon Processor (Icelake)",
+      "hz_advertised_friendly": "2.9000 GHz",
+      "hz_actual_friendly": "2.9000 GHz",
+      "hz_advertised": [
+        2899996000,
+        0
+      ],
+      "hz_actual": [
+        2899996000,
+        0
+      ],
+      "model": 106,
+      "family": 6,
+      "flags": [
+        "3dnowprefetch",
+        "abm",
+        "adx",
+        "aes",
+        "apic",
+        "arat",
+        "arch_capabilities",
+        "avx",
+        "avx2",
+        "avx512_bitalg",
+        "avx512_vbmi2",
+        "avx512_vnni",
+        "avx512_vpopcntdq",
+        "avx512bw",
+        "avx512cd",
+        "avx512dq",
+        "avx512f",
+        "avx512ifma",
+        "avx512vbmi",
+        "avx512vl",
+        "bmi1",
+        "bmi2",
+        "clflush",
+        "clflushopt",
+        "clwb",
+        "cmov",
+        "constant_tsc",
+        "cpuid",
+        "cpuid_fault",
+        "cx16",
+        "cx8",
+        "de",
+        "ept",
+        "ept_ad",
+        "erms",
+        "f16c",
+        "flexpriority",
+        "fma",
+        "fpu",
+        "fsgsbase",
+        "fsrm",
+        "fxsr",
+        "gfni",
+        "hle",
+        "hypervisor",
+        "ibpb",
+        "ibrs",
+        "ibrs_enhanced",
+        "invpcid",
+        "la57",
+        "lahf_lm",
+        "lm",
+        "mca",
+        "mce",
+        "md_clear",
+        "mmx",
+        "movbe",
+        "msr",
+        "mtrr",
+        "nopl",
+        "nx",
+        "ospke",
+        "pae",
+        "pat",
+        "pcid",
+        "pclmulqdq",
+        "pdpe1gb",
+        "pge",
+        "pku",
+        "pni",
+        "popcnt",
+        "pse",
+        "pse36",
+        "rdpid",
+        "rdrand",
+        "rdseed",
+        "rdtscp",
+        "rep_good",
+        "rtm",
+        "sep",
+        "sha_ni",
+        "smap",
+        "smep",
+        "ss",
+        "ssbd",
+        "sse",
+        "sse2",
+        "sse4_1",
+        "sse4_2",
+        "ssse3",
+        "stibp",
+        "syscall",
+        "tpr_shadow",
+        "tsc",
+        "tsc_adjust",
+        "tsc_deadline_timer",
+        "tsc_known_freq",
+        "umip",
+        "vaes",
+        "vme",
+        "vmx",
+        "vnmi",
+        "vpclmulqdq",
+        "vpid",
+        "wbnoinvd",
+        "x2apic",
+        "xgetbv1",
+        "xsave",
+        "xsavec",
+        "xsaveopt",
+        "xsaves",
+        "xtopology"
+      ],
+      "l3_cache_size": 16777216,
+      "l2_cache_size": 16777216,
+      "l1_data_cache_size": 131072,
+      "l1_instruction_cache_size": 131072
+    }
+  },
+  "commit_info": {
+    "id": "06d0ce04520928283a28028dc33f1f865cc9ccef",
+    "time": "2026-12-28T16:50:19+01:00",
+    "author_time": "2026-12-28T16:50:19+01:00",
+    "dirty": false,
+    "project": "xcoll",
+    "branch": "main"
+  },
+  "benchmarks": [
+    {
+      "group": "BlowUp | CPU tracking",
+      "name": "bench_blowup_cpu[common-kick]",
+      "fullname": "bench_blowup.py::bench_blowup_cpu[common-kick]",
+      "params": {
+        "individual": false
+      },
+      "param": "common-kick",
+      "extra_info": {
+        "protocol": 2,
+        "particles": 100000,
+        "particle_seed": 20261110,
+        "physics_case": "blowup-common",
+        "individual_kicks": false,
+        "rms_kick": 1.616727913335647e-07,
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.0004190141335129738,
+        "max": 0.0004912605509161949,
+        "mean": 0.0004537895321846008,
+        "stddev": 3.295305413454647e-05,
+        "rounds": 5,
+        "median": 0.00044661667197942734,
+        "iqr": 6.138975732028484e-05,
+        "q1": 0.0004251105710864067,
+        "q3": 0.00048650032840669155,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 0.0004190141335129738,
+        "hd15iqr": 0.0004912605509161949,
+        "ops": 2203.6647588274504,
+        "total": 0.002268947660923004,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "BlowUp | CPU tracking",
+      "name": "bench_blowup_cpu[individual-kicks]",
+      "fullname": "bench_blowup.py::bench_blowup_cpu[individual-kicks]",
+      "params": {
+        "individual": true
+      },
+      "param": "individual-kicks",
+      "extra_info": {
+        "protocol": 2,
+        "particles": 100000,
+        "particle_seed": 20261110,
+        "physics_case": "blowup-individual",
+        "individual_kicks": true,
+        "rms_kick": 5.762691062283061e-07,
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.0007663052529096603,
+        "max": 0.0008147209882736206,
+        "mean": 0.0007923200726509094,
+        "stddev": 1.8099625942210266e-05,
+        "rounds": 5,
+        "median": 0.0007911259308457375,
+        "iqr": 2.366607077419758e-05,
+        "q1": 0.0007818383164703846,
+        "q3": 0.0008055043872445822,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 0.0007663052529096603,
+        "hd15iqr": 0.0008147209882736206,
+        "ops": 1262.116200911387,
+        "total": 0.003961600363254547,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "EmittanceMonitor | CPU accumulation",
+      "name": "bench_emittance_monitor_accumulate[H]",
+      "fullname": "bench_emittance_monitor.py::bench_emittance_monitor_accumulate[H]",
+      "params": {
+        "planes": "H"
+      },
+      "param": "H",
+      "extra_info": {
+        "protocol": 2,
+        "particles": 100000,
+        "physics_case": "emittance-monitor-accumulate",
+        "planes": "H",
+        "recorded_particles": 100000,
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.0013448037207126617,
+        "max": 0.0014022467657923698,
+        "mean": 0.0013817360624670983,
+        "stddev": 2.377215380043791e-05,
+        "rounds": 5,
+        "median": 0.0013852817937731743,
+        "iqr": 3.504520282149315e-05,
+        "q1": 0.0013669892214238644,
+        "q3": 0.0014020344242453575,
+        "iqr_outliers": 0,
+        "stddev_outliers": 1,
+        "outliers": "1;0",
+        "ld15iqr": 0.0013448037207126617,
+        "hd15iqr": 0.0014022467657923698,
+        "ops": 723.727220533344,
+        "total": 0.006908680312335491,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "EmittanceMonitor | CPU accumulation",
+      "name": "bench_emittance_monitor_accumulate[6D]",
+      "fullname": "bench_emittance_monitor.py::bench_emittance_monitor_accumulate[6D]",
+      "params": {
+        "planes": "6D"
+      },
+      "param": "6D",
+      "extra_info": {
+        "protocol": 2,
+        "particles": 100000,
+        "physics_case": "emittance-monitor-accumulate",
+        "planes": "6D",
+        "recorded_particles": 100000,
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.003163045272231102,
+        "max": 0.003244953230023384,
+        "mean": 0.0031888987869024277,
+        "stddev": 3.323681397039057e-05,
+        "rounds": 5,
+        "median": 0.003183901309967041,
+        "iqr": 3.7764664739370346e-05,
+        "q1": 0.003164340276271105,
+        "q3": 0.003202104941010475,
+        "iqr_outliers": 0,
+        "stddev_outliers": 1,
+        "outliers": "1;0",
+        "ld15iqr": 0.003163045272231102,
+        "hd15iqr": 0.003244953230023384,
+        "ops": 313.5878768267089,
+        "total": 0.01594449393451214,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "EmittanceMonitor | analysis",
+      "name": "bench_emittance_monitor_calculate_horizontal",
+      "fullname": "bench_emittance_monitor.py::bench_emittance_monitor_calculate_horizontal",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "particles": 100000,
+        "physics_case": "emittance-monitor-reduce",
+        "planes": "H",
+        "geometric_emittance": 3.001999488578269e-09,
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.0044405218213796616,
+        "max": 0.004541875794529915,
+        "mean": 0.0045042685233056545,
+        "stddev": 3.4722977945006405e-05,
+        "rounds": 10,
+        "median": 0.0045144218020141125,
+        "iqr": 4.84297052025795e-05,
+        "q1": 0.004482832737267017,
+        "q3": 0.004531262442469597,
+        "iqr_outliers": 0,
+        "stddev_outliers": 3,
+        "outliers": "3;0",
+        "ld15iqr": 0.0044405218213796616,
+        "hd15iqr": 0.004541875794529915,
+        "ops": 222.01163070671157,
+        "total": 0.045042685233056545,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "Everest CPU | block",
+      "name": "bench_block_cfc_1M",
+      "fullname": "bench_everest.py::bench_block_cfc_1M",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "particles": 1000000,
+        "physics_case": "block-CFC",
+        "lost_fraction": 0.687742,
+        "coordinate_seed": 20261109,
+        "particle_seed": 13579,
+        "survivors_with_kick_gt_0.1urad": 0.9988631195998181,
+        "physics_check": {
+          "status": "OK",
+          "summary": "2 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.5142145175486803,
+        "max": 0.5159255908802152,
+        "mean": 0.5152831591665745,
+        "stddev": 0.0007065883203121141,
+        "rounds": 5,
+        "median": 0.5153053319081664,
+        "iqr": 0.0010643766727298498,
+        "q1": 0.514849208528176,
+        "q3": 0.5159135852009058,
+        "iqr_outliers": 0,
+        "stddev_outliers": 1,
+        "outliers": "1;0",
+        "ld15iqr": 0.5142145175486803,
+        "hd15iqr": 0.5159255908802152,
+        "ops": 1.9406805408067531,
+        "total": 2.5764157958328724,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "Everest CPU | block",
+      "name": "bench_block_tungsten_1M",
+      "fullname": "bench_everest.py::bench_block_tungsten_1M",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "particles": 1000000,
+        "physics_case": "block-W",
+        "lost_fraction": 0.997574,
+        "coordinate_seed": 20261109,
+        "particle_seed": 13579,
+        "survivors_with_kick_gt_0.1urad": 0.9995877988458368,
+        "physics_check": {
+          "status": "OK",
+          "summary": "2 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.588771540671587,
+        "max": 0.5914269620552659,
+        "mean": 0.5899130223318935,
+        "stddev": 0.0009786904788514747,
+        "rounds": 5,
+        "median": 0.589781517162919,
+        "iqr": 0.0011262150947004557,
+        "q1": 0.5893061147071421,
+        "q3": 0.5904323298018426,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 0.588771540671587,
+        "hd15iqr": 0.5914269620552659,
+        "ops": 1.6951651551055027,
+        "total": 2.949565111659467,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "Everest CPU | collimator",
+      "name": "bench_collimator_cfc_hit_1M",
+      "fullname": "bench_everest.py::bench_collimator_cfc_hit_1M",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "particles": 1000000,
+        "physics_case": "collimator-CFC-hit",
+        "lost_fraction": 0.675234,
+        "coordinate_seed": 20261109,
+        "particle_seed": 13579,
+        "survivors_with_kick_gt_0.1urad": 0.9989161426996669,
+        "physics_check": {
+          "status": "OK",
+          "summary": "2 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.646632032468915,
+        "max": 0.6485677277669311,
+        "mean": 0.6474779669195414,
+        "stddev": 0.0008012515214775642,
+        "rounds": 5,
+        "median": 0.6475401567295194,
+        "iqr": 0.0013151334132999182,
+        "q1": 0.6467361224349588,
+        "q3": 0.6480512558482587,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 0.646632032468915,
+        "hd15iqr": 0.6485677277669311,
+        "ops": 1.5444540989674551,
+        "total": 3.237389834597707,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "Everest CPU | collimator",
+      "name": "bench_collimator_tungsten_hit_1M",
+      "fullname": "bench_everest.py::bench_collimator_tungsten_hit_1M",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "particles": 1000000,
+        "physics_case": "collimator-W-hit",
+        "lost_fraction": 0.983152,
+        "coordinate_seed": 20261109,
+        "particle_seed": 13579,
+        "survivors_with_kick_gt_0.1urad": 0.9999406457739791,
+        "physics_check": {
+          "status": "OK",
+          "summary": "2 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.7535808114334941,
+        "max": 0.7558586616069078,
+        "mean": 0.7547712862491608,
+        "stddev": 0.0008134255265492702,
+        "rounds": 5,
+        "median": 0.7547792224213481,
+        "iqr": 0.000787963392212987,
+        "q1": 0.7544001033529639,
+        "q3": 0.7551880667451769,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 0.7535808114334941,
+        "hd15iqr": 0.7558586616069078,
+        "ops": 1.324904667438403,
+        "total": 3.773856431245804,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "Everest CPU | collimator",
+      "name": "bench_collimator_cfc_miss_1M",
+      "fullname": "bench_everest.py::bench_collimator_cfc_miss_1M",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "particles": 1000000,
+        "physics_case": "collimator-CFC-miss",
+        "lost_fraction": 0.0,
+        "coordinate_seed": 20261109,
+        "particle_seed": 13579,
+        "survivors_with_kick_gt_0.1urad": 0.0,
+        "physics_check": {
+          "status": "OK",
+          "summary": "2 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.06436314899474382,
+        "max": 0.06726017966866493,
+        "mean": 0.06532309576869011,
+        "stddev": 0.0011689666941376879,
+        "rounds": 5,
+        "median": 0.06474168691784143,
+        "iqr": 0.0013744726311415434,
+        "q1": 0.06460960349068046,
+        "q3": 0.065984076121822,
+        "iqr_outliers": 0,
+        "stddev_outliers": 1,
+        "outliers": "1;0",
+        "ld15iqr": 0.06436314899474382,
+        "hd15iqr": 0.06726017966866493,
+        "ops": 15.308521254733737,
+        "total": 0.32661547884345055,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "Everest CPU | collimator",
+      "name": "bench_collimator_cfc_grazing_1M",
+      "fullname": "bench_everest.py::bench_collimator_cfc_grazing_1M",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "particles": 1000000,
+        "physics_case": "collimator-CFC-grazing",
+        "lost_fraction": 0.271935,
+        "coordinate_seed": 20261109,
+        "particle_seed": 13579,
+        "survivors_with_kick_gt_0.1urad": 0.5455460707491776,
+        "physics_check": {
+          "status": "OK",
+          "summary": "2 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 1.0591540252789855,
+        "max": 1.063650831580162,
+        "mean": 1.0611990256235004,
+        "stddev": 0.0019516678424089803,
+        "rounds": 5,
+        "median": 1.061127407476306,
+        "iqr": 0.0034914815332740545,
+        "q1": 1.0593784402590245,
+        "q3": 1.0628699217922986,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 1.0591540252789855,
+        "hd15iqr": 1.063650831580162,
+        "ops": 0.9423303036039415,
+        "total": 5.305995128117502,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "Everest CPU | crystal",
+      "name": "bench_crystal_silicon_channeling_1M",
+      "fullname": "bench_everest.py::bench_crystal_silicon_channeling_1M",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "particles": 1000000,
+        "physics_case": "crystal-channel-Si",
+        "lost_fraction": 0.001957,
+        "coordinate_seed": 20261109,
+        "particle_seed": 13579,
+        "survivors_with_kick_gt_0.1urad": 0.99765941948393,
+        "channeling_proxy_fraction_of_survivors": 0.6643691704666032,
+        "physics_check": {
+          "status": "OK",
+          "summary": "3 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.6986957555636764,
+        "max": 0.6996341375634074,
+        "mean": 0.6991373270750045,
+        "stddev": 0.00037392606333171526,
+        "rounds": 5,
+        "median": 0.6989889806136489,
+        "iqr": 0.0005547946784645319,
+        "q1": 0.698901749914512,
+        "q3": 0.6994565445929766,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 0.6986957555636764,
+        "hd15iqr": 0.6996341375634074,
+        "ops": 1.4303341579310618,
+        "total": 3.495686635375023,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "Everest CPU | crystal",
+      "name": "bench_crystal_silicon_volume_reflection_1M",
+      "fullname": "bench_everest.py::bench_crystal_silicon_volume_reflection_1M",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "particles": 1000000,
+        "physics_case": "crystal-vr-Si",
+        "lost_fraction": 0.004264,
+        "coordinate_seed": 20261109,
+        "particle_seed": 13579,
+        "survivors_with_kick_gt_0.1urad": 0.9994074734668627,
+        "physics_check": {
+          "status": "OK",
+          "summary": "2 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.8865463174879551,
+        "max": 0.8879777239635587,
+        "mean": 0.8872348759323359,
+        "stddev": 0.0005814793970807915,
+        "rounds": 5,
+        "median": 0.8870463203638792,
+        "iqr": 0.0009210715070366859,
+        "q1": 0.8868314761202782,
+        "q3": 0.8877525476273149,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 0.8865463174879551,
+        "hd15iqr": 0.8879777239635587,
+        "ops": 1.1270972626602023,
+        "total": 4.436174379661679,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "Everest CPU | crystal",
+      "name": "bench_crystal_silicon_amorphous_1M",
+      "fullname": "bench_everest.py::bench_crystal_silicon_amorphous_1M",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "particles": 1000000,
+        "physics_case": "crystal-am-Si",
+        "lost_fraction": 0.004301,
+        "coordinate_seed": 20261109,
+        "particle_seed": 13579,
+        "survivors_with_kick_gt_0.1urad": 0.9916802166116467,
+        "physics_check": {
+          "status": "OK",
+          "summary": "2 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.7544229999184608,
+        "max": 0.7559258732944727,
+        "mean": 0.7552644543349742,
+        "stddev": 0.0006119399216923807,
+        "rounds": 5,
+        "median": 0.7552346317097545,
+        "iqr": 0.000984514830633998,
+        "q1": 0.7548283892683685,
+        "q3": 0.7558129040990025,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 0.7544229999184608,
+        "hd15iqr": 0.7559258732944727,
+        "ops": 1.3240395390784283,
+        "total": 3.7763222716748714,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "Everest CPU | crystal",
+      "name": "bench_crystal_silicon_miss_1M",
+      "fullname": "bench_everest.py::bench_crystal_silicon_miss_1M",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "particles": 1000000,
+        "physics_case": "crystal-miss-Si",
+        "lost_fraction": 0.0,
+        "coordinate_seed": 20261109,
+        "particle_seed": 13579,
+        "survivors_with_kick_gt_0.1urad": 0.0,
+        "physics_check": {
+          "status": "OK",
+          "summary": "2 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.04798710625618696,
+        "max": 0.04878976475447416,
+        "mean": 0.04837919063866138,
+        "stddev": 0.00028729648947201493,
+        "rounds": 5,
+        "median": 0.048338018357753754,
+        "iqr": 0.00028215907514095306,
+        "q1": 0.04824892827309668,
+        "q3": 0.048531087348237634,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 0.04798710625618696,
+        "hd15iqr": 0.04878976475447416,
+        "ops": 20.67004401683536,
+        "total": 0.24189595319330692,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "geometry CPU | absorber",
+      "name": "bench_geometry_absorber_parallel_hit_1M",
+      "fullname": "bench_geometry.py::bench_geometry_absorber_parallel_hit_1M",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "geometry": "parallel-hit",
+        "particles": 1000000,
+        "lost_fraction": 1.0,
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.1192312091588974,
+        "max": 0.12091571651399136,
+        "mean": 0.11999180987477302,
+        "stddev": 0.0006645423567119025,
+        "rounds": 5,
+        "median": 0.12010782398283482,
+        "iqr": 0.0009842566214501858,
+        "q1": 0.11941534979268909,
+        "q3": 0.12039960641413927,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 0.1192312091588974,
+        "hd15iqr": 0.12091571651399136,
+        "ops": 8.333902130850674,
+        "total": 0.5999590493738651,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "geometry CPU | absorber",
+      "name": "bench_geometry_absorber_parallel_miss_1M",
+      "fullname": "bench_geometry.py::bench_geometry_absorber_parallel_miss_1M",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "geometry": "parallel-miss",
+        "particles": 1000000,
+        "lost_fraction": 0.0,
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.056836722418665886,
+        "max": 0.05752756539732218,
+        "mean": 0.05706802550703287,
+        "stddev": 0.000266706127041697,
+        "rounds": 5,
+        "median": 0.0569918742403388,
+        "iqr": 0.00022560125216841698,
+        "q1": 0.05692672240547836,
+        "q3": 0.057152323657646775,
+        "iqr_outliers": 1,
+        "stddev_outliers": 1,
+        "outliers": "1;1",
+        "ld15iqr": 0.056836722418665886,
+        "hd15iqr": 0.057027243077754974,
+        "ops": 17.52294723911139,
+        "total": 0.28534012753516436,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "geometry CPU | absorber",
+      "name": "bench_geometry_absorber_tilted_1M",
+      "fullname": "bench_geometry.py::bench_geometry_absorber_tilted_1M",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "geometry": "tilted-two-jaw",
+        "particles": 1000000,
+        "lost_fraction": 0.747975,
+        "tilt_radians": 0.002,
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.1341371526941657,
+        "max": 0.13502071890980005,
+        "mean": 0.13447041641920804,
+        "stddev": 0.00033940657630580705,
+        "rounds": 5,
+        "median": 0.13437576033174992,
+        "iqr": 0.0004059493076056242,
+        "q1": 0.13424867810681462,
+        "q3": 0.13465462741442025,
+        "iqr_outliers": 0,
+        "stddev_outliers": 1,
+        "outliers": "1;0",
+        "ld15iqr": 0.1341371526941657,
+        "hd15iqr": 0.13502071890980005,
+        "ops": 7.436579930581354,
+        "total": 0.6723520820960402,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "geometry CPU | crystal",
+      "name": "bench_geometry_black_crystal_curved_1M",
+      "fullname": "bench_geometry.py::bench_geometry_black_crystal_curved_1M",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "geometry": "curved-crystal",
+        "particles": 1000000,
+        "lost_fraction": 0.500213,
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.1118432143703103,
+        "max": 0.1121821179986,
+        "mean": 0.11193903107196093,
+        "stddev": 0.0001407749870119926,
+        "rounds": 5,
+        "median": 0.11189042869955301,
+        "iqr": 0.00014983722940087318,
+        "q1": 0.11184552079066634,
+        "q3": 0.11199535802006721,
+        "iqr_outliers": 0,
+        "stddev_outliers": 1,
+        "outliers": "1;0",
+        "ld15iqr": 0.1118432143703103,
+        "hd15iqr": 0.1121821179986,
+        "ops": 8.933434481464662,
+        "total": 0.5596951553598046,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "Xcoll | startup",
+      "name": "bench_import_xcoll_fresh_process",
+      "fullname": "bench_import.py::bench_import_xcoll_fresh_process",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "physics_case": "fresh-process-import",
+        "fresh_interpreter": true,
+        "physics_check": {
+          "status": "UNVERIFIED",
+          "summary": "No configured physical observables saved",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 1.1294064885005355,
+        "max": 1.2014309260994196,
+        "mean": 1.1710328039314066,
+        "stddev": 0.031177891126200345,
+        "rounds": 7,
+        "median": 1.1857663122937083,
+        "iqr": 0.05582755710929632,
+        "q1": 1.1429147294256836,
+        "q3": 1.19874228653498,
+        "iqr_outliers": 0,
+        "stddev_outliers": 1,
+        "outliers": "1;0",
+        "ld15iqr": 1.1294064885005355,
+        "hd15iqr": 1.2014309260994196,
+        "ops": 0.8539470428520763,
+        "total": 8.197229627519846,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "LHC Run 3 | installation",
+      "name": "bench_lhc_install_everest_b1",
+      "fullname": "bench_integration.py::bench_lhc_install_everest_b1",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "phase": "installation",
+        "beam": 1,
+        "crystals": true,
+        "physics_case": "install-everest-ir7",
+        "installed_collimators": 12,
+        "semantic_hash_version": 1,
+        "sequence_sha256": "8438b1bec90792c5b83aa5594226786f6d3673d777096f8017822ff5aeb78779",
+        "sequence_semantic_sha256": "6c0b14a9ed41df4e78a22543f41d42723b7ba471ab2d4742d96015d2a8b1dfc6",
+        "collimator_database_sha256": "b136c1733c79b0f1438b4d041ec3ab75b6a85a8196663caabf9eacfaebe8272e",
+        "collimator_database_semantic_sha256": "0ecb1d28ed3413ff315ced70460ef36668eb364e37d2785842ccf26ede5748a6",
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 10.303877390921116,
+        "max": 11.36534342262894,
+        "mean": 10.74645599015057,
+        "stddev": 0.422181551372624,
+        "rounds": 5,
+        "median": 10.830572865903378,
+        "iqr": 0.5889376737177372,
+        "q1": 10.376366116572171,
+        "q3": 10.965303790289909,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 10.303877390921116,
+        "hd15iqr": 11.36534342262894,
+        "ops": 0.09305393340060464,
+        "total": 53.732279950752854,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "LHC Run 3 | installation",
+      "name": "bench_lhc_install_everest_b2",
+      "fullname": "bench_integration.py::bench_lhc_install_everest_b2",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "phase": "installation",
+        "beam": 2,
+        "crystals": false,
+        "physics_case": "install-everest-ir7",
+        "installed_collimators": 10,
+        "semantic_hash_version": 1,
+        "sequence_sha256": "d3dc465e5a053e9f7d9670f5774631a575b19af844f966a68939eaa2b5bc6513",
+        "sequence_semantic_sha256": "4733a720acd987e58edc15358766cb5a55e9906f97c22c6216c8b13f99ab6811",
+        "collimator_database_sha256": "b136c1733c79b0f1438b4d041ec3ab75b6a85a8196663caabf9eacfaebe8272e",
+        "collimator_database_semantic_sha256": "0ecb1d28ed3413ff315ced70460ef36668eb364e37d2785842ccf26ede5748a6",
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 10.720139496959746,
+        "max": 11.198975597508252,
+        "mean": 10.918329309113323,
+        "stddev": 0.19511716517790761,
+        "rounds": 5,
+        "median": 10.827207152731717,
+        "iqr": 0.2904077642597258,
+        "q1": 10.786682116566226,
+        "q3": 11.077089880825952,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 10.720139496959746,
+        "hd15iqr": 11.198975597508252,
+        "ops": 0.09158910412835038,
+        "total": 54.59164654556662,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "LHC Run 3 | line tools",
+      "name": "bench_lhc_collimator_family_and_gap_lookup",
+      "fullname": "bench_integration.py::bench_lhc_collimator_family_and_gap_lookup",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "phase": "line-tools",
+        "beam": 1,
+        "crystals": false,
+        "physics_case": "family-gap-snapshot",
+        "num_collimators": 10,
+        "num_families": 2,
+        "semantic_hash_version": 1,
+        "sequence_sha256": "8438b1bec90792c5b83aa5594226786f6d3673d777096f8017822ff5aeb78779",
+        "sequence_semantic_sha256": "6c0b14a9ed41df4e78a22543f41d42723b7ba471ab2d4742d96015d2a8b1dfc6",
+        "collimator_database_sha256": "b136c1733c79b0f1438b4d041ec3ab75b6a85a8196663caabf9eacfaebe8272e",
+        "collimator_database_semantic_sha256": "0ecb1d28ed3413ff315ced70460ef36668eb364e37d2785842ccf26ede5748a6",
+        "physics_check": {
+          "status": "OK",
+          "summary": "2 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.07075358188711106,
+        "max": 0.07372275422327221,
+        "mean": 0.07228274397552013,
+        "stddev": 0.0010680491877997384,
+        "rounds": 7,
+        "median": 0.07264190425164997,
+        "iqr": 0.0016687023011036084,
+        "q1": 0.07138739423593507,
+        "q3": 0.07305609653703868,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 0.07075358188711106,
+        "hd15iqr": 0.07372275422327221,
+        "ops": 13.834560574217662,
+        "total": 0.5059792078286409,
+        "iterations": 100
+      }
+    },
+    {
+      "group": "InteractionRecord | transparent tracking",
+      "name": "bench_interaction_record_transparent[off]",
+      "fullname": "bench_interaction_record.py::bench_interaction_record_transparent[off]",
+      "params": {
+        "mode": "off"
+      },
+      "param": "off",
+      "extra_info": {
+        "protocol": 2,
+        "particles": 100000,
+        "physics_case": "transparent-jaw-record",
+        "lost_fraction": 0.0,
+        "coordinate_seed": 20261110,
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.008017243817448616,
+        "max": 0.008197394199669361,
+        "mean": 0.008152960054576396,
+        "stddev": 7.624904240002008e-05,
+        "rounds": 5,
+        "median": 0.008186877705156803,
+        "iqr": 5.3695403039455414e-05,
+        "q1": 0.008136213757097721,
+        "q3": 0.008189909160137177,
+        "iqr_outliers": 1,
+        "stddev_outliers": 1,
+        "outliers": "1;1",
+        "ld15iqr": 0.008175870403647423,
+        "hd15iqr": 0.008197394199669361,
+        "ops": 122.65483864828735,
+        "total": 0.040764800272881985,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "InteractionRecord | transparent tracking",
+      "name": "bench_interaction_record_transparent[impacts]",
+      "fullname": "bench_interaction_record.py::bench_interaction_record_transparent[impacts]",
+      "params": {
+        "mode": "impacts"
+      },
+      "param": "impacts",
+      "extra_info": {
+        "protocol": 2,
+        "particles": 100000,
+        "physics_case": "transparent-jaw-record",
+        "lost_fraction": 0.0,
+        "coordinate_seed": 20261110,
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.011854663491249084,
+        "max": 0.012064832262694836,
+        "mean": 0.011963622272014618,
+        "stddev": 8.546618418248404e-05,
+        "rounds": 5,
+        "median": 0.011948217637836933,
+        "iqr": 0.0001386913936585188,
+        "q1": 0.01190199051052332,
+        "q3": 0.012040681904181838,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 0.011854663491249084,
+        "hd15iqr": 0.012064832262694836,
+        "ops": 83.58672459420643,
+        "total": 0.05981811136007309,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "InteractionRecord | transparent tracking",
+      "name": "bench_interaction_record_transparent[impacts-and-exits]",
+      "fullname": "bench_interaction_record.py::bench_interaction_record_transparent[impacts-and-exits]",
+      "params": {
+        "mode": "impacts-exits"
+      },
+      "param": "impacts-and-exits",
+      "extra_info": {
+        "protocol": 2,
+        "particles": 100000,
+        "physics_case": "transparent-jaw-record",
+        "lost_fraction": 0.0,
+        "coordinate_seed": 20261110,
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.01431985292583704,
+        "max": 0.01445730496197939,
+        "mean": 0.014400532655417918,
+        "stddev": 5.3676008277294105e-05,
+        "rounds": 5,
+        "median": 0.014395225793123245,
+        "iqr": 7.314956746995449e-05,
+        "q1": 0.014371924800798297,
+        "q3": 0.014445074368268251,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 0.01431985292583704,
+        "hd15iqr": 0.01445730496197939,
+        "ops": 69.44187579226589,
+        "total": 0.0720026632770896,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "InteractionRecord | transparent tracking",
+      "name": "bench_interaction_record_transparent[selected-columns]",
+      "fullname": "bench_interaction_record.py::bench_interaction_record_transparent[selected-columns]",
+      "params": {
+        "mode": "compact"
+      },
+      "param": "selected-columns",
+      "extra_info": {
+        "protocol": 2,
+        "particles": 100000,
+        "physics_case": "transparent-jaw-record",
+        "lost_fraction": 0.0,
+        "coordinate_seed": 20261110,
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.011882733553647995,
+        "max": 0.011933918111026287,
+        "mean": 0.011909225210547447,
+        "stddev": 1.818964953884077e-05,
+        "rounds": 5,
+        "median": 0.011910704895853996,
+        "iqr": 1.6093719750642776e-05,
+        "q1": 0.011901073157787323,
+        "q3": 0.011917166877537966,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 0.011882733553647995,
+        "hd15iqr": 0.011933918111026287,
+        "ops": 83.96851871726689,
+        "total": 0.059546126052737236,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "InteractionRecord | Everest tracking",
+      "name": "bench_interaction_record_everest[off]",
+      "fullname": "bench_interaction_record.py::bench_interaction_record_everest[off]",
+      "params": {
+        "mode": "off"
+      },
+      "param": "off",
+      "extra_info": {
+        "protocol": 2,
+        "particles": 15000,
+        "physics_case": "everest-cfc-jaw-record",
+        "lost_fraction": 0.6577333333333333,
+        "coordinate_seed": 20261110,
+        "particle_seed": 314159,
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.011538226157426834,
+        "max": 0.01157375704497099,
+        "mean": 0.011560187861323356,
+        "stddev": 1.4052950769210654e-05,
+        "rounds": 5,
+        "median": 0.011563112959265709,
+        "iqr": 1.948932185769081e-05,
+        "q1": 0.011551444418728352,
+        "q3": 0.011570933740586042,
+        "iqr_outliers": 0,
+        "stddev_outliers": 1,
+        "outliers": "1;0",
+        "ld15iqr": 0.011538226157426834,
+        "hd15iqr": 0.01157375704497099,
+        "ops": 86.50378454018693,
+        "total": 0.05780093930661678,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "InteractionRecord | Everest tracking",
+      "name": "bench_interaction_record_everest[impacts-and-exits]",
+      "fullname": "bench_interaction_record.py::bench_interaction_record_everest[impacts-and-exits]",
+      "params": {
+        "mode": "impacts-exits"
+      },
+      "param": "impacts-and-exits",
+      "extra_info": {
+        "protocol": 2,
+        "particles": 15000,
+        "physics_case": "everest-cfc-jaw-record",
+        "lost_fraction": 0.6577333333333333,
+        "coordinate_seed": 20261110,
+        "particle_seed": 314159,
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.012113481760025024,
+        "max": 0.012248151935636997,
+        "mean": 0.012169556133449078,
+        "stddev": 5.2951883018106356e-05,
+        "rounds": 5,
+        "median": 0.012146946042776108,
+        "iqr": 7.310858927667141e-05,
+        "q1": 0.012135850265622139,
+        "q3": 0.01220895885489881,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 0.012113481760025024,
+        "hd15iqr": 0.012248151935636997,
+        "ops": 82.17226569598652,
+        "total": 0.06084778066724539,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "InteractionRecord | Everest tracking",
+      "name": "bench_interaction_record_everest[all-events]",
+      "fullname": "bench_interaction_record.py::bench_interaction_record_everest[all-events]",
+      "params": {
+        "mode": "all-events"
+      },
+      "param": "all-events",
+      "extra_info": {
+        "protocol": 2,
+        "particles": 15000,
+        "physics_case": "everest-cfc-jaw-record",
+        "lost_fraction": 0.6577333333333333,
+        "coordinate_seed": 20261110,
+        "particle_seed": 314159,
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.013597894459962845,
+        "max": 0.013686813414096832,
+        "mean": 0.013650825992226601,
+        "stddev": 3.4945154630086376e-05,
+        "rounds": 5,
+        "median": 0.013661794364452362,
+        "iqr": 4.926417022943497e-05,
+        "q1": 0.013626316795125604,
+        "q3": 0.013675580965355039,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 0.013597894459962845,
+        "hd15iqr": 0.013686813414096832,
+        "ops": 73.25564039637202,
+        "total": 0.068254129961133,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "InteractionRecord | Everest tracking",
+      "name": "bench_interaction_record_everest[selected-columns]",
+      "fullname": "bench_interaction_record.py::bench_interaction_record_everest[selected-columns]",
+      "params": {
+        "mode": "selected-columns"
+      },
+      "param": "selected-columns",
+      "extra_info": {
+        "protocol": 2,
+        "particles": 15000,
+        "physics_case": "everest-cfc-jaw-record",
+        "lost_fraction": 0.6577333333333333,
+        "coordinate_seed": 20261110,
+        "particle_seed": 314159,
+        "physics_check": {
+          "status": "OK",
+          "summary": "1 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.012719450518488884,
+        "max": 0.012835143133997917,
+        "mean": 0.012761843018233776,
+        "stddev": 4.76395725871798e-05,
+        "rounds": 5,
+        "median": 0.012740284204483032,
+        "iqr": 6.860378198325634e-05,
+        "q1": 0.012727898778393865,
+        "q3": 0.012796502560377121,
+        "iqr_outliers": 0,
+        "stddev_outliers": 1,
+        "outliers": "1;0",
+        "ld15iqr": 0.012719450518488884,
+        "hd15iqr": 0.012835143133997917,
+        "ops": 78.35858806374809,
+        "total": 0.06380921509116888,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "InteractionRecord | data extraction",
+      "name": "bench_interaction_record_to_pandas[all-columns-jaw]",
+      "fullname": "bench_interaction_record.py::bench_interaction_record_to_pandas[all-columns-jaw]",
+      "params": {
+        "format": "full-jaw"
+      },
+      "param": "all-columns-jaw",
+      "extra_info": {
+        "protocol": 2,
+        "particles": 50000,
+        "physics_case": "transparent-jaw-record-export",
+        "coordinate_seed": 20261110,
+        "physics_check": {
+          "status": "UNVERIFIED",
+          "summary": "No configured physical observables saved",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.03410165477544069,
+        "max": 0.03441275656223297,
+        "mean": 0.034246853366494176,
+        "stddev": 0.0001252406436101998,
+        "rounds": 5,
+        "median": 0.03420668933540583,
+        "iqr": 0.00019556074403226376,
+        "q1": 0.03415895835496485,
+        "q3": 0.034354519098997116,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 0.03410165477544069,
+        "hd15iqr": 0.03441275656223297,
+        "ops": 29.199762947516867,
+        "total": 0.1712342668324709,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "InteractionRecord | data extraction",
+      "name": "bench_interaction_record_to_pandas[all-columns-lattice]",
+      "fullname": "bench_interaction_record.py::bench_interaction_record_to_pandas[all-columns-lattice]",
+      "params": {
+        "format": "full-lattice"
+      },
+      "param": "all-columns-lattice",
+      "extra_info": {
+        "protocol": 2,
+        "particles": 50000,
+        "physics_case": "transparent-jaw-record-export",
+        "coordinate_seed": 20261110,
+        "physics_check": {
+          "status": "UNVERIFIED",
+          "summary": "No configured physical observables saved",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.05941655207425356,
+        "max": 0.0608476372435689,
+        "mean": 0.05990955792367458,
+        "stddev": 0.0005752351262669107,
+        "rounds": 5,
+        "median": 0.05973122641444206,
+        "iqr": 0.0007448126561939716,
+        "q1": 0.05949275754392147,
+        "q3": 0.06023757020011544,
+        "iqr_outliers": 0,
+        "stddev_outliers": 1,
+        "outliers": "1;0",
+        "ld15iqr": 0.05941655207425356,
+        "hd15iqr": 0.0608476372435689,
+        "ops": 16.69182739211681,
+        "total": 0.2995477896183729,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "InteractionRecord | data extraction",
+      "name": "bench_interaction_record_to_pandas[selected-columns-jaw]",
+      "fullname": "bench_interaction_record.py::bench_interaction_record_to_pandas[selected-columns-jaw]",
+      "params": {
+        "format": "selected-jaw"
+      },
+      "param": "selected-columns-jaw",
+      "extra_info": {
+        "protocol": 2,
+        "particles": 50000,
+        "physics_case": "transparent-jaw-record-export",
+        "coordinate_seed": 20261110,
+        "physics_check": {
+          "status": "UNVERIFIED",
+          "summary": "No configured physical observables saved",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.031192533671855927,
+        "max": 0.03150545060634613,
+        "mean": 0.031312648020684716,
+        "stddev": 0.0001313340231934591,
+        "rounds": 5,
+        "median": 0.03126894775778055,
+        "iqr": 0.00020841136574745178,
+        "q1": 0.0312066578771919,
+        "q3": 0.03141506924293935,
+        "iqr_outliers": 0,
+        "stddev_outliers": 1,
+        "outliers": "1;0",
+        "ld15iqr": 0.031192533671855927,
+        "hd15iqr": 0.03150545060634613,
+        "ops": 31.935976776522168,
+        "total": 0.1565632401034236,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "LHC Run 3 | tracking",
+      "name": "bench_lhc_tracking_quick",
+      "fullname": "bench_lhc_lossmap.py::bench_lhc_tracking_quick",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "phase": "tracking",
+        "particles": 3000,
+        "turns": 3,
+        "crystals": false,
+        "beam": 1,
+        "plane": "H",
+        "interpolation_m": 0.2,
+        "coordinate_seed": 20261109,
+        "particle_seed": 24681357,
+        "reference_collimator_losses": 312,
+        "reference_aperture_losses": 1,
+        "semantic_hash_version": 1,
+        "sequence_sha256": "8438b1bec90792c5b83aa5594226786f6d3673d777096f8017822ff5aeb78779",
+        "sequence_semantic_sha256": "6c0b14a9ed41df4e78a22543f41d42723b7ba471ab2d4742d96015d2a8b1dfc6",
+        "collimator_database_sha256": "b136c1733c79b0f1438b4d041ec3ab75b6a85a8196663caabf9eacfaebe8272e",
+        "collimator_database_semantic_sha256": "0ecb1d28ed3413ff315ced70460ef36668eb364e37d2785842ccf26ede5748a6",
+        "physics_check": {
+          "status": "OK",
+          "summary": "2 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 2.7308786120265722,
+        "max": 2.7455901941284537,
+        "mean": 2.7371863536536694,
+        "stddev": 0.005522725175998207,
+        "rounds": 5,
+        "median": 2.737211345694959,
+        "iqr": 0.006919370265677571,
+        "q1": 2.733193271793425,
+        "q3": 2.7401126420591027,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 2.7308786120265722,
+        "hd15iqr": 2.7455901941284537,
+        "ops": 0.36533866196767106,
+        "total": 13.685931768268347,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "LHC Run 3 | tracking",
+      "name": "bench_lhc_tracking_full",
+      "fullname": "bench_lhc_lossmap.py::bench_lhc_tracking_full",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "phase": "tracking",
+        "particles": 12000,
+        "turns": 10,
+        "crystals": true,
+        "beam": 1,
+        "plane": "H",
+        "interpolation_m": 0.2,
+        "coordinate_seed": 20261109,
+        "particle_seed": 24681357,
+        "reference_collimator_losses": 6785,
+        "reference_aperture_losses": 19,
+        "semantic_hash_version": 1,
+        "sequence_sha256": "8438b1bec90792c5b83aa5594226786f6d3673d777096f8017822ff5aeb78779",
+        "sequence_semantic_sha256": "6c0b14a9ed41df4e78a22543f41d42723b7ba471ab2d4742d96015d2a8b1dfc6",
+        "collimator_database_sha256": "b136c1733c79b0f1438b4d041ec3ab75b6a85a8196663caabf9eacfaebe8272e",
+        "collimator_database_semantic_sha256": "0ecb1d28ed3413ff315ced70460ef36668eb364e37d2785842ccf26ede5748a6",
+        "physics_check": {
+          "status": "OK",
+          "summary": "2 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 38.64841670356691,
+        "max": 38.79082640260458,
+        "mean": 38.739641880616546,
+        "stddev": 0.07919956526598929,
+        "rounds": 3,
+        "median": 38.77968253567815,
+        "iqr": 0.10680727427825332,
+        "q1": 38.68123316159472,
+        "q3": 38.78804043587297,
+        "iqr_outliers": 0,
+        "stddev_outliers": 1,
+        "outliers": "1;0",
+        "ld15iqr": 38.64841670356691,
+        "hd15iqr": 38.79082640260458,
+        "ops": 0.025813351684604805,
+        "total": 116.21892564184964,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "LHC Run 3 | analysis",
+      "name": "bench_lhc_lossmap_full",
+      "fullname": "bench_lhc_lossmap.py::bench_lhc_lossmap_full",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "phase": "lossmap-only",
+        "particles": 12000,
+        "turns": 10,
+        "crystals": true,
+        "beam": 1,
+        "plane": "H",
+        "interpolation_m": 0.2,
+        "coordinate_seed": 20261109,
+        "particle_seed": 24681357,
+        "reference_collimator_losses": 6785,
+        "reference_aperture_losses": 19,
+        "semantic_hash_version": 1,
+        "sequence_sha256": "8438b1bec90792c5b83aa5594226786f6d3673d777096f8017822ff5aeb78779",
+        "sequence_semantic_sha256": "6c0b14a9ed41df4e78a22543f41d42723b7ba471ab2d4742d96015d2a8b1dfc6",
+        "collimator_database_sha256": "b136c1733c79b0f1438b4d041ec3ab75b6a85a8196663caabf9eacfaebe8272e",
+        "collimator_database_semantic_sha256": "0ecb1d28ed3413ff315ced70460ef36668eb364e37d2785842ccf26ede5748a6",
+        "physics_check": {
+          "status": "OK",
+          "summary": "2 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 9.742561194114387,
+        "max": 10.390564875677228,
+        "mean": 9.967958301864565,
+        "stddev": 0.2510415441670028,
+        "rounds": 5,
+        "median": 9.935598939657211,
+        "iqr": 0.2571791324298829,
+        "q1": 9.802201129961759,
+        "q3": 10.059380262391642,
+        "iqr_outliers": 0,
+        "stddev_outliers": 1,
+        "outliers": "1;0",
+        "ld15iqr": 9.742561194114387,
+        "hd15iqr": 10.390564875677228,
+        "ops": 0.10032144695197452,
+        "total": 49.83979150932282,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "LHC Run 3 | combined",
+      "name": "bench_lhc_tracking_and_lossmap_full",
+      "fullname": "bench_lhc_lossmap.py::bench_lhc_tracking_and_lossmap_full",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "phase": "tracking+lossmap",
+        "particles": 12000,
+        "turns": 10,
+        "crystals": true,
+        "beam": 1,
+        "plane": "H",
+        "interpolation_m": 0.2,
+        "coordinate_seed": 20261109,
+        "particle_seed": 24681357,
+        "reference_collimator_losses": 6785,
+        "reference_aperture_losses": 19,
+        "semantic_hash_version": 1,
+        "sequence_sha256": "8438b1bec90792c5b83aa5594226786f6d3673d777096f8017822ff5aeb78779",
+        "sequence_semantic_sha256": "6c0b14a9ed41df4e78a22543f41d42723b7ba471ab2d4742d96015d2a8b1dfc6",
+        "collimator_database_sha256": "b136c1733c79b0f1438b4d041ec3ab75b6a85a8196663caabf9eacfaebe8272e",
+        "collimator_database_semantic_sha256": "0ecb1d28ed3413ff315ced70460ef36668eb364e37d2785842ccf26ede5748a6",
+        "physics_check": {
+          "status": "OK",
+          "summary": "2 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 48.617275297641754,
+        "max": 48.8054305864498,
+        "mean": 48.71917266088227,
+        "stddev": 0.09504760483387012,
+        "rounds": 3,
+        "median": 48.73481209855527,
+        "iqr": 0.14111646660603583,
+        "q1": 48.64665949787013,
+        "q3": 48.78777596447617,
+        "iqr_outliers": 0,
+        "stddev_outliers": 1,
+        "outliers": "1;0",
+        "ld15iqr": 48.617275297641754,
+        "hd15iqr": 48.8054305864498,
+        "ops": 0.020525800118993454,
+        "total": 146.15751798264682,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "Line tools | element copy",
+      "name": "bench_collimator_copy[standalone]",
+      "fullname": "bench_line_api.py::bench_collimator_copy[standalone]",
+      "params": {
+        "installed": false
+      },
+      "param": "standalone",
+      "extra_info": {
+        "physics_check": {
+          "status": "UNVERIFIED",
+          "summary": "No configured physical observables saved",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 2.2104009985923767e-05,
+        "max": 0.00013409461826086044,
+        "mean": 2.4311098129241306e-05,
+        "stddev": 2.207717694498691e-06,
+        "rounds": 11893,
+        "median": 2.3934990167617798e-05,
+        "iqr": 8.03731381893158e-07,
+        "q1": 2.356152981519699e-05,
+        "q3": 2.436526119709015e-05,
+        "iqr_outliers": 753,
+        "stddev_outliers": 617,
+        "outliers": "617;753",
+        "ld15iqr": 2.2357329726219177e-05,
+        "hd15iqr": 2.556759864091873e-05,
+        "ops": 41133.47717506859,
+        "total": 0.2891318900510669,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "Line tools | element copy",
+      "name": "bench_collimator_copy[installed]",
+      "fullname": "bench_line_api.py::bench_collimator_copy[installed]",
+      "params": {
+        "installed": true
+      },
+      "param": "installed",
+      "extra_info": {
+        "physics_check": {
+          "status": "UNVERIFIED",
+          "summary": "No configured physical observables saved",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 2.3292377591133118e-05,
+        "max": 0.00013079680502414703,
+        "mean": 2.5356097581291367e-05,
+        "stddev": 2.182664161348498e-06,
+        "rounds": 12447,
+        "median": 2.4944543838500977e-05,
+        "iqr": 7.690396159887314e-07,
+        "q1": 2.459995448589325e-05,
+        "q3": 2.536899410188198e-05,
+        "iqr_outliers": 891,
+        "stddev_outliers": 672,
+        "outliers": "672;891",
+        "ld15iqr": 2.3446977138519287e-05,
+        "hd15iqr": 2.6520341634750366e-05,
+        "ops": 39438.24544743177,
+        "total": 0.31560734659433365,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "Line tools | optics",
+      "name": "bench_collimator_optics_at_positions",
+      "fullname": "bench_line_api.py::bench_collimator_optics_at_positions",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "physics_check": {
+          "status": "UNVERIFIED",
+          "summary": "No configured physical observables saved",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.0010640090331435204,
+        "max": 0.0012589106336236,
+        "mean": 0.0011072197324572997,
+        "stddev": 1.9141655033359668e-05,
+        "rounds": 718,
+        "median": 0.001108149066567421,
+        "iqr": 1.490861177444458e-05,
+        "q1": 0.0010999832302331924,
+        "q3": 0.001114891842007637,
+        "iqr_outliers": 59,
+        "stddev_outliers": 150,
+        "outliers": "150;59",
+        "ld15iqr": 0.0010777171701192856,
+        "hd15iqr": 0.00113669503480196,
+        "ops": 903.1630946286132,
+        "total": 0.7949837679043412,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "LHC Run 3 | analysis",
+      "name": "bench_lhc_lossmap_without_interpolation",
+      "fullname": "bench_lossmap_variants.py::bench_lhc_lossmap_without_interpolation",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "phase": "lossmap-only",
+        "beam": 1,
+        "plane": "H",
+        "particles": 3000,
+        "turns": 3,
+        "crystals": false,
+        "interpolation_m": false,
+        "coordinate_seed": 20261109,
+        "particle_seed": 24681357,
+        "physics_case": "lossmap-without-interpolation",
+        "reference_collimator_losses": 312,
+        "reference_aperture_losses": 1,
+        "semantic_hash_version": 1,
+        "sequence_sha256": "8438b1bec90792c5b83aa5594226786f6d3673d777096f8017822ff5aeb78779",
+        "sequence_semantic_sha256": "6c0b14a9ed41df4e78a22543f41d42723b7ba471ab2d4742d96015d2a8b1dfc6",
+        "collimator_database_sha256": "b136c1733c79b0f1438b4d041ec3ab75b6a85a8196663caabf9eacfaebe8272e",
+        "collimator_database_semantic_sha256": "0ecb1d28ed3413ff315ced70460ef36668eb364e37d2785842ccf26ede5748a6",
+        "physics_check": {
+          "status": "OK",
+          "summary": "2 observables within tolerance",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 2.8663221960887313,
+        "max": 2.943532556295395,
+        "mean": 2.9042355593293907,
+        "stddev": 0.03380590930963599,
+        "rounds": 5,
+        "median": 2.908103651367128,
+        "iqr": 0.06120777525939047,
+        "q1": 2.8718352287542075,
+        "q3": 2.933043004013598,
+        "iqr_outliers": 0,
+        "stddev_outliers": 2,
+        "outliers": "2;0",
+        "ld15iqr": 2.8663221960887313,
+        "hd15iqr": 2.943532556295395,
+        "ops": 0.3443246870205347,
+        "total": 14.521177796646953,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "Materials | construction",
+      "name": "bench_material_elemental_construction",
+      "fullname": "bench_materials.py::bench_material_elemental_construction",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "physics_case": "material-elemental",
+        "material": "W",
+        "physics_check": {
+          "status": "UNVERIFIED",
+          "summary": "No configured physical observables saved",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.0007576257735490799,
+        "max": 0.00136860778555274,
+        "mean": 0.0008216296676546336,
+        "stddev": 0.00019220752443678467,
+        "rounds": 10,
+        "median": 0.0007606626581400633,
+        "iqr": 4.69205901026731e-06,
+        "q1": 0.0007591304555535316,
+        "q3": 0.000763822514563799,
+        "iqr_outliers": 1,
+        "stddev_outliers": 1,
+        "outliers": "1;1",
+        "ld15iqr": 0.0007576257735490799,
+        "hd15iqr": 0.0007664672657847404,
+        "ops": 1217.0933443220595,
+        "total": 0.008216296676546334,
+        "iterations": 100
+      }
+    },
+    {
+      "group": "Materials | serialisation",
+      "name": "bench_material_to_dict",
+      "fullname": "bench_materials.py::bench_material_to_dict",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "physics_case": "material-to-dict",
+        "material": "CFC",
+        "physics_check": {
+          "status": "UNVERIFIED",
+          "summary": "No configured physical observables saved",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.00014170872047543525,
+        "max": 0.00014426467940211295,
+        "mean": 0.00014258205238729715,
+        "stddev": 6.972132416157902e-07,
+        "rounds": 10,
+        "median": 0.00014259433839470149,
+        "iqr": 5.995575338601968e-07,
+        "q1": 0.00014214806258678437,
+        "q3": 0.00014274762012064457,
+        "iqr_outliers": 1,
+        "stddev_outliers": 2,
+        "outliers": "2;1",
+        "ld15iqr": 0.00014170872047543525,
+        "hd15iqr": 0.00014283441938459874,
+        "ops": 7013.505439546412,
+        "total": 0.0014258205238729714,
+        "iterations": 100
+      }
+    },
+    {
+      "group": "Materials | serialisation",
+      "name": "bench_material_from_dict",
+      "fullname": "bench_materials.py::bench_material_from_dict",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "physics_case": "material-from-dict",
+        "material": "W",
+        "physics_check": {
+          "status": "UNVERIFIED",
+          "summary": "No configured physical observables saved",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.0002113955747336149,
+        "max": 0.00022260429337620736,
+        "mean": 0.0002141601089388132,
+        "stddev": 3.0723645382811534e-06,
+        "rounds": 10,
+        "median": 0.00021348658483475445,
+        "iqr": 6.217509508132718e-07,
+        "q1": 0.00021325931884348394,
+        "q3": 0.0002138810697942972,
+        "iqr_outliers": 2,
+        "stddev_outliers": 1,
+        "outliers": "1;2",
+        "ld15iqr": 0.00021233376115560533,
+        "hd15iqr": 0.0002140078414231539,
+        "ops": 4669.403676320065,
+        "total": 0.0021416010893881322,
+        "iterations": 100
+      }
+    },
+    {
+      "group": "RF sweep | preparation",
+      "name": "bench_rf_sweep_prepare_lhc",
+      "fullname": "bench_rf_sweep.py::bench_rf_sweep_prepare_lhc",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "physics_case": "rf-sweep-prepare-lhc",
+        "sweep_per_turn_hz": -0.05,
+        "beam": 1,
+        "physics_check": {
+          "status": "UNVERIFIED",
+          "summary": "No configured physical observables saved",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 16.525572585873306,
+        "max": 16.672493929974735,
+        "mean": 16.593566175860662,
+        "stddev": 0.07406846357934709,
+        "rounds": 3,
+        "median": 16.58263201173395,
+        "iqr": 0.11019100807607174,
+        "q1": 16.539837442338467,
+        "q3": 16.65002845041454,
+        "iqr_outliers": 0,
+        "stddev_outliers": 1,
+        "outliers": "1;0",
+        "ld15iqr": 16.525572585873306,
+        "hd15iqr": 16.672493929974735,
+        "ops": 0.0602643210869729,
+        "total": 49.78069852758199,
+        "iterations": 1
+      }
+    },
+    {
+      "group": "RF sweep | tracking",
+      "name": "bench_rf_sweep_tracking_lhc",
+      "fullname": "bench_rf_sweep.py::bench_rf_sweep_tracking_lhc",
+      "params": null,
+      "param": null,
+      "extra_info": {
+        "protocol": 2,
+        "physics_case": "rf-sweep-track-lhc",
+        "particles": 64,
+        "turns": 5,
+        "sweep_per_turn_hz": -0.05,
+        "physics_check": {
+          "status": "UNVERIFIED",
+          "summary": "No configured physical observables saved",
+          "details": []
+        }
+      },
+      "options": {
+        "disable_gc": false,
+        "timer": "perf_counter",
+        "min_rounds": 5,
+        "max_time": 1.0,
+        "min_time": 5e-06,
+        "precision": null,
+        "confidence": null,
+        "warmup": false
+      },
+      "stats": {
+        "min": 0.18038834817707539,
+        "max": 0.18526250217109919,
+        "mean": 0.18350832238793374,
+        "stddev": 0.0019073873973707613,
+        "rounds": 5,
+        "median": 0.1842576004564762,
+        "iqr": 0.0022736992686986923,
+        "q1": 0.18243194208480418,
+        "q3": 0.18470564135350287,
+        "iqr_outliers": 0,
+        "stddev_outliers": 1,
+        "outliers": "1;0",
+        "ld15iqr": 0.18038834817707539,
+        "hd15iqr": 0.18526250217109919,
+        "ops": 5.449344133210567,
+        "total": 0.9175416119396687,
+        "iterations": 1
+      }
+    }
+  ],
+  "datetime": "2027-01-02T10:57:51.293986+00:00",
+  "version": "5.3.1",
+  "xsuite_versions": {
+    "xcoll": "0.13.4",
+    "xtrack": "0.122.0",
+    "xobjects": "0.8.0",
+    "xpart": "0.23.26",
+    "xdeps": "0.11.2",
+    "xfields": "0.28.2",
+    "numpy": "2.6.0",
+    "scipy": "1.18.1",
+    "pandas": "3.1.2",
+    "fluka": null,
+    "linebuilder": null,
+    "flukaio": null,
+    "geant4": null,
+    "bdsim": null
+  },
+  "compiler": {
+    "command": "x86_64-conda-linux-gnu-cc",
+    "executable": "/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/bin/x86_64-conda-linux-gnu-cc",
+    "version": "x86_64-conda-linux-gnu-cc (conda-forge gcc 16.2.0-10) 16.2.0",
+    "environment_flags": {
+      "CFLAGS": "-march=nocona -mtune=haswell -ftree-vectorize -fPIC -fstack-protector-strong -fno-plt -O2 -ffunction-sections -pipe -isystem /home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/include",
+      "CPPFLAGS": "-DNDEBUG -D_FORTIFY_SOURCE=2 -O2 -isystem /home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/include",
+      "CXXFLAGS": "-fvisibility-inlines-hidden -fmessage-length=0 -march=nocona -mtune=haswell -ftree-vectorize -fPIC -fstack-protector-strong -fno-plt -O2 -ffunction-sections -pipe -isystem /home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/include",
+      "LDFLAGS": "-Wl,-O2 -Wl,--sort-common -Wl,--as-needed -Wl,-z,relro -Wl,-z,now -Wl,--disable-new-dtags -Wl,--gc-sections -Wl,--allow-shlib-undefined -Wl,-rpath,/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/lib -Wl,-rpath-link,/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/lib -L/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/lib"
+    },
+    "python_build_flags": {
+      "CFLAGS": "-fno-strict-overflow -Wsign-compare -DNDEBUG -O2 -Wall -fPIC -O2   -fno-merge-constants -isystem /home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/include -fdebug-prefix-map=/home/conda/feedstock_root/build_artifacts/python-split_1793013978562/work=/usr/local/src/conda/python-split-3.12.16 -fPIC -O2   -fno-merge-constants -isystem /home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/include -fdebug-prefix-map=/home/conda/feedstock_root/build_artifacts/python-split_1793013978562/work=/usr/local/src/conda/python-split-3.12.16 ",
+      "CPPFLAGS": "-IObjects -IInclude -IPython -I. -I/home/conda/feedstock_root/build_artifacts/python-split_1793013978562/work/Include -DNDEBUG -D_FORTIFY_SOURCE=2 -O2 -isystem /home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/include -I/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/include -DNDEBUG -D_FORTIFY_SOURCE=2 -O2 -isystem /home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/include -I/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/include",
+      "CXXFLAGS": null,
+      "LDFLAGS": "-Wl,--allow-shlib-undefined -Wl,-rpath,/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/lib -Wl,-rpath-link,/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/lib -L/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/lib -Wl,--allow-shlib-undefined -Wl,-rpath,/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/lib -Wl,-rpath-link,/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/lib -L/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/lib"
+    }
+  },
+  "machine_name": "xsuite-benchmark.cern.ch",
+  "testbed": "cern-openstack-xcoll-cpu-v1",
+  "benchmark_protocol": 2,
+  "external_version_sources": {
+    "fluka": null,
+    "linebuilder": null,
+    "flukaio": null,
+    "geant4": null,
+    "bdsim": null
+  },
+  "ci": {
+    "run_id": "53284694092",
+    "run_attempt": 1,
+    "source_sha": "06d0ce04520928283a28028dc33f1f865cc9ccef",
+    "source_branch": "main",
+    "profile": "full",
+    "trigger": "schedule",
+    "physical_host": "cern-openstack-xcoll-vm-v1",
+    "workflow_created_at": "2027-01-02T10:28:24+00:00",
+    "dependencies": [
+      "Python 3.12.16",
+      "certifi==2026.11.20",
+      "cffi==2.1.1",
+      "charset-normalizer==3.5.3",
+      "Cython==3.3.2",
+      "idna==3.22",
+      "iniconfig==2.3.1",
+      "lark==1.3.1",
+      "madng-tpsa==1.0.0",
+      "markdown-it-py==4.4.0",
+      "mdurl==0.1.2",
+      "meson==1.13.1",
+      "numpy==2.6.0",
+      "packaging @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_packaging_hc364b38_1795582404/work",
+      "pandas==3.1.2",
+      "pluggy==1.7.0",
+      "py-cpuinfo2==10.1.1",
+      "pycparser==3.13",
+      "Pygments==2.21.1",
+      "pytest==9.2.0",
+      "pytest-benchmark==5.3.1",
+      "python-dateutil==4.0.0",
+      "requests==2.34.2",
+      "rich==15.0.0",
+      "ruamel.yaml==0.19.1",
+      "scipy==1.18.1",
+      "setuptools==84.2.1",
+      "tqdm==4.70.2",
+      "tzdata==2026.6",
+      "urllib3==2.8.1",
+      "wheel==0.48.0",
+      "-e git+https://github.com/xsuite/xcoll@06d0ce04520928283a28028dc33f1f865cc9ccef#egg=xcoll",
+      "xdeps==0.11.2",
+      "xfields==0.28.2",
+      "xobjects==0.8.0",
+      "xpart==0.23.26",
+      "xsuite==0.72.0",
+      "xtrack==0.122.0",
+      "{",
+      "  \"external_versions\": {",
+      "    \"fluka\": null,",
+      "    \"linebuilder\": null,",
+      "    \"flukaio\": null,",
+      "    \"geant4\": null,",
+      "    \"bdsim\": null",
+      "  },",
+      "  \"sources\": {",
+      "    \"fluka\": null,",
+      "    \"linebuilder\": null,",
+      "    \"flukaio\": null,",
+      "    \"geant4\": null,",
+      "    \"bdsim\": null",
+      "  },",
+      "  \"compiler\": {",
+      "    \"command\": \"x86_64-conda-linux-gnu-cc\",",
+      "    \"executable\": \"/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/bin/x86_64-conda-linux-gnu-cc\",",
+      "    \"version\": \"x86_64-conda-linux-gnu-cc (conda-forge gcc 16.2.0-10) 16.2.0\",",
+      "    \"environment_flags\": {",
+      "      \"CFLAGS\": \"-march=nocona -mtune=haswell -ftree-vectorize -fPIC -fstack-protector-strong -fno-plt -O2 -ffunction-sections -pipe -isystem /home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/include\",",
+      "      \"CPPFLAGS\": \"-DNDEBUG -D_FORTIFY_SOURCE=2 -O2 -isystem /home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/include\",",
+      "      \"CXXFLAGS\": \"-fvisibility-inlines-hidden -fmessage-length=0 -march=nocona -mtune=haswell -ftree-vectorize -fPIC -fstack-protector-strong -fno-plt -O2 -ffunction-sections -pipe -isystem /home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/include\",",
+      "      \"LDFLAGS\": \"-Wl,-O2 -Wl,--sort-common -Wl,--as-needed -Wl,-z,relro -Wl,-z,now -Wl,--disable-new-dtags -Wl,--gc-sections -Wl,--allow-shlib-undefined -Wl,-rpath,/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/lib -Wl,-rpath-link,/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/lib -L/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/lib\"",
+      "    },",
+      "    \"python_build_flags\": {",
+      "      \"CFLAGS\": \"-fno-strict-overflow -Wsign-compare -DNDEBUG -O2 -Wall -fPIC -O2   -fno-merge-constants -isystem /home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/include -fdebug-prefix-map=/home/conda/feedstock_root/build_artifacts/python-split_1793013978562/work=/usr/local/src/conda/python-split-3.12.16 -fPIC -O2   -fno-merge-constants -isystem /home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/include -fdebug-prefix-map=/home/conda/feedstock_root/build_artifacts/python-split_1793013978562/work=/usr/local/src/conda/python-split-3.12.16 \",",
+      "      \"CPPFLAGS\": \"-IObjects -IInclude -IPython -I. -I/home/conda/feedstock_root/build_artifacts/python-split_1793013978562/work/Include -DNDEBUG -D_FORTIFY_SOURCE=2 -O2 -isystem /home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/include -I/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/include -DNDEBUG -D_FORTIFY_SOURCE=2 -O2 -isystem /home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/include -I/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/include\",",
+      "      \"CXXFLAGS\": null,",
+      "      \"LDFLAGS\": \"-Wl,--allow-shlib-undefined -Wl,-rpath,/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/lib -Wl,-rpath-link,/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/lib -L/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/lib -Wl,--allow-shlib-undefined -Wl,-rpath,/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/lib -Wl,-rpath-link,/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/lib -L/home/xcollrunner/actions-runner/_work/_temp/xcoll-perf-53284694092-1/lib\"",
+      "    }",
+      "  }",
+      "}"
+    ]
+  }
+}
