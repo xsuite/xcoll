@@ -77,6 +77,7 @@ GPUFUN
 void EverestBlock_init_data(LocalParticle* part, MaterialData RESTRICT material,
                             EverestCollData RESTRICT coll, EverestData RESTRICT everest) {
     everest->coll = coll;
+    everest->shape_id = 0;
     everest->rescale_scattering = 1;
     // Preinitialise scattering parameters
     double energy = LocalParticle_get_energy(part) / 1e9; // energy in GeV
