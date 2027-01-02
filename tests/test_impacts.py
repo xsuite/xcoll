@@ -113,7 +113,7 @@ def test_impacts_single_crystal(R, side, test_context):
     )
 
     x_init   = np.random.normal(loc=sign*1.5e-3, scale=75.e-6, size=num_part)
-    px_init  = np.random.uniform(low=sign*-50.e-6, high=sign*250.e-6, size=num_part)
+    px_init  = sign*np.sign(R)*np.random.uniform(low=-50.e-6, high=250.e-6, size=num_part)
     y_init   = np.random.normal(loc=0., scale=1e-3, size=num_part)
     py_init  = np.random.normal(loc=0., scale=5.e-6, size=num_part)
     part     = xt.Particles(x=x_init, px=px_init, y=y_init, py=py_init,
