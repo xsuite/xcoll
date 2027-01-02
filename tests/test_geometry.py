@@ -108,6 +108,52 @@ def test_jaw_after_s_with_vlimit(geometry, test_context):
 @pytest.mark.gpu
 @for_all_test_contexts
 @pytest.mark.xcother
+@pytest.mark.parametrize('is_open, num_polys, valid', [
+    (False, -1, False), (False, 0, False), (False, 2, False),
+    (False, 3, True), (False, 10, True), (False, 11, False),
+    (True, -1, False), (True, 0, False), (True, 1, False),
+    (True, 2, True), (True, 9, True), (True, 10, False),
+    (True, 11, False),
+])
+def test_polygon_size_limits(geometry, test_context, is_open, num_polys, valid):
+    context = geometry.context
+    # Allocate enough coordinate entries even for invalid positive sizes.
+    n = max(1, num_polys)
+    if is_open:
+        s_poly = np.linspace(1., 2., n)
+        x_poly = np.zeros(n)
+        kwargs = dict(tilt_tan=0., side=1)
+        particle_x = 0.5
+        kernel_name = 'test_open_polygon'
+    else:
+        theta = 0.1 + np.arange(n) * 2*np.pi/n
+        s_poly = 1.5 + 0.5*np.cos(theta)
+        x_poly = 0.5*np.sin(theta)
+        kwargs = {}
+        particle_x = 0.
+        kernel_name = 'test_polygon'
+    s_poly, x_poly = _polygon_to_context(context, s_poly, x_poly)
+
+    for suffix, extra in [
+        ('', {}),
+        ('_after_s', dict(current_s=0.)),
+        ('_with_vlimit', dict(y_min=-1., y_max=1.)),
+        ('_after_s_with_vlimit', dict(y_min=-1., y_max=1., current_s=0.)),
+    ]:
+        part = xt.Particles(p0c=1.e9, x=[particle_x], _context=context)
+        getattr(geometry, kernel_name + suffix)(
+            part, s_poly=s_poly, x_poly=x_poly, num_polys=num_polys,
+            **kwargs, **extra)
+        crossing = context.nparray_from_context_array(part.s)[0]
+        if valid:
+            assert 0.9 <= crossing <= 2.
+        else:
+            assert crossing == 1.e21  # XC_S_MAX
+
+
+@pytest.mark.gpu
+@for_all_test_contexts
+@pytest.mark.xcother
 def test_polygon(geometry, test_context):
     context = geometry.context
 

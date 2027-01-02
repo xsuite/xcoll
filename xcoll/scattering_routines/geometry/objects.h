@@ -32,14 +32,22 @@ int8_t create_jaw(Segment* segments, double s_U, double x_U, double s_D, double 
 }
 
 
+// Polygon size validation (an open polygon has two half-open end segments).
+GPUFUN
+int8_t polygon_size_is_valid(int8_t num_polys, int8_t is_open) {
+    return num_polys >= (is_open ? 2 : 3)
+        && num_polys <= XC_MAX_SEGMENTS - (is_open ? 1 : 0);
+}
+
+
 // Polygon
 // -------
 
 GPUFUN
 int8_t create_polygon(Segment* segments, double* s_poly, double* x_poly, int8_t num_polys) {
-    if (num_polys > XC_MAX_SEGMENTS) {
+    if (!polygon_size_is_valid(num_polys, 0)) {
 #ifdef XO_CONTEXT_CPU
-        printf("Error: too many polygon segments! Increase XC_MAX_SEGMENTS in segments.h\n");
+        printf("Error: polygon requires 3 to %d points!\n", XC_MAX_SEGMENTS);
         fflush(stdout);
 #endif /* XO_CONTEXT_CPU */
         return 1;
@@ -59,9 +67,9 @@ int8_t create_polygon(Segment* segments, double* s_poly, double* x_poly, int8_t 
 GPUFUN
 int8_t create_open_polygon(Segment* segments, double* s_poly, double* x_poly,
                                   int8_t num_polys, double tilt_tan, int8_t side) {
-    if (num_polys + 1 > XC_MAX_SEGMENTS) {
+    if (!polygon_size_is_valid(num_polys, 1)) {
 #ifdef XO_CONTEXT_CPU
-        printf("Error: too many polygon segments! Increase XC_MAX_SEGMENTS in segments.h\n");
+        printf("Error: open polygon requires 2 to %d points!\n", XC_MAX_SEGMENTS-1);
         fflush(stdout);
 #endif /* XO_CONTEXT_CPU */
         return 1;

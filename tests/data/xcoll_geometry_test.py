@@ -50,13 +50,13 @@ def _create_c_particle_vars(vlimit):
 
 def _create_c_crossing_func(num_segments, after_s, vlimit):
     if after_s == '' and vlimit == '':
-        return f'double s = get_s_of_first_crossing(part_x, part_tan_x, segments, {num_segments});'
+        return f's = get_s_of_first_crossing(part_x, part_tan_x, segments, {num_segments});'
     elif vlimit == '':
-        return f'double s = get_s_of_crossing_after_s(part_x, part_tan_x, segments, {num_segments}, current_s);'
+        return f's = get_s_of_crossing_after_s(part_x, part_tan_x, segments, {num_segments}, current_s);'
     elif after_s == '':
-        return f'double s = get_s_of_first_crossing_with_vlimit(part_x, part_tan_x, part_y, part_tan_y, segments, {num_segments}, y_min, y_max);'
+        return f's = get_s_of_first_crossing_with_vlimit(part_x, part_tan_x, part_y, part_tan_y, segments, {num_segments}, y_min, y_max);'
     else:
-        return f'double s = get_s_of_crossing_after_s_with_vlimit(part_x, part_tan_x, part_y, part_tan_y, segments, {num_segments}, y_min, y_max, current_s);'
+        return f's = get_s_of_crossing_after_s_with_vlimit(part_x, part_tan_x, part_y, part_tan_y, segments, {num_segments}, y_min, y_max, current_s);'
 
 
 # Production tracking creates segments once per element. These test kernels
@@ -86,8 +86,10 @@ for vlimit in ['', '_with_vlimit']:
         src_geomtest.append(f"    START_PER_PARTICLE_BLOCK(part0, part);")
         src_geomtest.append(f"    {_create_c_particle_vars(vlimit)}")
         src_geomtest.append(f"    Segment segments[3];")
-        src_geomtest.append(f"    create_jaw(segments, s_U, x_U, s_D, x_D, tilt_tan, side);")
-        src_geomtest.append(f"    {_create_c_crossing_func(3, after_s, vlimit)}")
+        src_geomtest.append(f"    double s = XC_S_MAX;")
+        src_geomtest.append(f"    if (create_jaw(segments, s_U, x_U, s_D, x_D, tilt_tan, side) == 0) {{")
+        src_geomtest.append(f"        {_create_c_crossing_func(3, after_s, vlimit)}")
+        src_geomtest.append(f"    }}")
         src_geomtest.append(f"    LocalParticle_set_s(part, s);")
         src_geomtest.append(f"    END_PER_PARTICLE_BLOCK;")
         src_geomtest.append(f"}}")
@@ -100,15 +102,19 @@ for vlimit in ['', '_with_vlimit']:
         src_geomtest.append(f"void test_polygon_local_particle{after_s}{vlimit}({vars}){{")
         src_geomtest.append(f"    START_PER_PARTICLE_BLOCK(part0, part);")
         src_geomtest.append(f"    {_create_c_particle_vars(vlimit)}")
-        src_geomtest.append(f"    double local_s_poly[XC_MAX_SEGMENTS];")
-        src_geomtest.append(f"    double local_x_poly[XC_MAX_SEGMENTS];")
-        src_geomtest.append(f"    for (int8_t i = 0; i < num_polys; i++) {{")
-        src_geomtest.append(f"        local_s_poly[i] = s_poly[i];")
-        src_geomtest.append(f"        local_x_poly[i] = x_poly[i];")
+        src_geomtest.append(f"    double s = XC_S_MAX;")
+        src_geomtest.append(f"    if (polygon_size_is_valid(num_polys, 0)) {{")
+        src_geomtest.append(f"        double local_s_poly[XC_MAX_SEGMENTS];")
+        src_geomtest.append(f"        double local_x_poly[XC_MAX_SEGMENTS];")
+        src_geomtest.append(f"        for (int8_t i = 0; i < num_polys; i++) {{")
+        src_geomtest.append(f"            local_s_poly[i] = s_poly[i];")
+        src_geomtest.append(f"            local_x_poly[i] = x_poly[i];")
+        src_geomtest.append(f"        }}")
+        src_geomtest.append(f"        Segment segments[XC_MAX_SEGMENTS];")
+        src_geomtest.append(f"        if (create_polygon(segments, local_s_poly, local_x_poly, num_polys) == 0) {{")
+        src_geomtest.append(f"            {_create_c_crossing_func('num_polys', after_s, vlimit)}")
+        src_geomtest.append(f"        }}")
         src_geomtest.append(f"    }}")
-        src_geomtest.append(f"    Segment segments[XC_MAX_SEGMENTS];")
-        src_geomtest.append(f"    create_polygon(segments, local_s_poly, local_x_poly, num_polys);")
-        src_geomtest.append(f"    {_create_c_crossing_func('num_polys', after_s, vlimit)}")
         src_geomtest.append(f"    LocalParticle_set_s(part, s);")
         src_geomtest.append(f"    END_PER_PARTICLE_BLOCK;")
         src_geomtest.append(f"}}")
@@ -121,15 +127,19 @@ for vlimit in ['', '_with_vlimit']:
         src_geomtest.append(f"void test_open_polygon_local_particle{after_s}{vlimit}({vars}){{")
         src_geomtest.append(f"    START_PER_PARTICLE_BLOCK(part0, part);")
         src_geomtest.append(f"    {_create_c_particle_vars(vlimit)}")
-        src_geomtest.append(f"    double local_s_poly[XC_MAX_SEGMENTS];")
-        src_geomtest.append(f"    double local_x_poly[XC_MAX_SEGMENTS];")
-        src_geomtest.append(f"    for (int8_t i = 0; i < num_polys; i++) {{")
-        src_geomtest.append(f"        local_s_poly[i] = s_poly[i];")
-        src_geomtest.append(f"        local_x_poly[i] = x_poly[i];")
+        src_geomtest.append(f"    double s = XC_S_MAX;")
+        src_geomtest.append(f"    if (polygon_size_is_valid(num_polys, 1)) {{")
+        src_geomtest.append(f"        double local_s_poly[XC_MAX_SEGMENTS];")
+        src_geomtest.append(f"        double local_x_poly[XC_MAX_SEGMENTS];")
+        src_geomtest.append(f"        for (int8_t i = 0; i < num_polys; i++) {{")
+        src_geomtest.append(f"            local_s_poly[i] = s_poly[i];")
+        src_geomtest.append(f"            local_x_poly[i] = x_poly[i];")
+        src_geomtest.append(f"        }}")
+        src_geomtest.append(f"        Segment segments[XC_MAX_SEGMENTS];")
+        src_geomtest.append(f"        if (create_open_polygon(segments, local_s_poly, local_x_poly, num_polys, tilt_tan, side) == 0) {{")
+        src_geomtest.append(f"            {_create_c_crossing_func('num_polys+1', after_s, vlimit)}")
+        src_geomtest.append(f"        }}")
         src_geomtest.append(f"    }}")
-        src_geomtest.append(f"    Segment segments[XC_MAX_SEGMENTS];")
-        src_geomtest.append(f"    create_open_polygon(segments, local_s_poly, local_x_poly, num_polys, tilt_tan, side);")
-        src_geomtest.append(f"    {_create_c_crossing_func('num_polys+1', after_s, vlimit)}")
         src_geomtest.append(f"    LocalParticle_set_s(part, s);")
         src_geomtest.append(f"    END_PER_PARTICLE_BLOCK;")
         src_geomtest.append(f"}}")
@@ -143,8 +153,10 @@ for vlimit in ['', '_with_vlimit']:
         src_geomtest.append(f"    START_PER_PARTICLE_BLOCK(part0, part);")
         src_geomtest.append(f"    {_create_c_particle_vars(vlimit)}")
         src_geomtest.append(f"    Segment segments[XC_MAX_SEGMENTS];  // by value, no allocation")
-        src_geomtest.append(f"    create_crystal(segments, R, width, length, jaw_U, tilt_sin, tilt_cos);")
-        src_geomtest.append(f"    {_create_c_crossing_func(4, after_s, vlimit)}")
+        src_geomtest.append(f"    double s = XC_S_MAX;")
+        src_geomtest.append(f"    if (create_crystal(segments, R, width, length, jaw_U, tilt_sin, tilt_cos) == 0) {{")
+        src_geomtest.append(f"        {_create_c_crossing_func(4, after_s, vlimit)}")
+        src_geomtest.append(f"    }}")
         src_geomtest.append(f"    LocalParticle_set_s(part, s);")
         src_geomtest.append(f"    END_PER_PARTICLE_BLOCK;")
         src_geomtest.append(f"}}")
