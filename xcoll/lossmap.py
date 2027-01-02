@@ -512,8 +512,9 @@ class LossMap:
         self._make_coll_summary(part, line, line_shift_s, weights)
         self._get_aperture_losses(part, line, line_shift_s, weights)
 
-        self._num_initial += np.sum((part.particle_id==part.parent_particle_id) & (part.particle_id>=0))
-        self._tot_energy_initial += self.num_initial * self.momentum
+        num_initial = np.sum((part.particle_id==part.parent_particle_id) & (part.particle_id>=0))
+        self._num_initial += num_initial
+        self._tot_energy_initial += num_initial * self.momentum
 
         if 'collimation' in line.env.metadata:
             if 'cold_regions' in line.env.metadata['collimation']:

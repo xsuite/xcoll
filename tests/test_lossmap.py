@@ -27,6 +27,30 @@ except (ImportError, ModuleNotFoundError):
 path = Path(__file__).parent / 'data'
 
 
+@pytest.mark.xcother
+def test_lossmap_initial_energy_accumulation():
+    from xcoll.constants import LOST_ON_MATERIAL
+
+    p0c = 450e9
+    line = xt.Line(elements=[xc.BlackAbsorber(length=1., jaw=0.01)],
+                   element_names=['absorber'],
+                   particle_ref=xt.Particles(p0c=p0c, pdg_id=2212))
+    lm = xc.LossMap()
+    for n_primaries, expected in [(3, 3), (2, 5)]:
+        # A secondary and an unallocated slot must not be counted.
+        ids = np.arange(n_primaries + 1)
+        parents = ids.copy()
+        parents[-1] = 0
+        part = xt.Particles(p0c=p0c, particle_id=ids,
+                            parent_particle_id=parents,
+                            state=np.full(len(ids), LOST_ON_MATERIAL),
+                            at_element=0, _capacity=len(ids) + 1)
+        lm.add_particles(part, line, interpolation=False,
+                         correct_aperture_absorption=False, verbose=False)
+        assert lm.num_initial == expected
+        assert lm.tot_energy_initial == expected * p0c
+
+
 @pytest.mark.gpu
 @pytest.mark.parametrize("engine", all_engine_params)
 @for_all_test_contexts
